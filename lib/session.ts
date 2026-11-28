@@ -166,3 +166,48 @@ export async function clearAllSessions() {
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
 }
+/**
+ * حذف چند session ID از کوکی فعلی،
+ * بدون حذف sessionهای اکانت‌های دیگر.
+ */
+export async function removeSessionIdsFromCookie(
+  sessionIdsToRemove: string[],
+) {
+  if (!sessionIdsToRemove.length) {
+    return;
+  }
+
+  const payload = await getSessionCookiePayload();
+
+  if (!payload) {
+    return;
+  }
+
+  const removeSet = new Set(sessionIdsToRemove);
+
+  const remainingSessionIds = payload.sessionIds.filter(
+    (id) => !removeSet.has(id),
+  );
+
+  const cookieStore = await cookies();
+
+  if (remainingSessionIds.length === 0) {
+    cookieStore.delete(COOKIE_NAME);
+    return;
+  }
+
+  const activeSessionId = remainingSessionIds.includes(
+    payload.activeSessionId,
+  )
+    ? payload.activeSessionId
+    : remainingSessionIds[0];
+
+  cookieStore.set(
+    COOKIE_NAME,
+    JSON.stringify({
+      sessionIds: remainingSessionIds,
+      activeSessionId,
+    }),
+    getCookieOptions(true),
+  );
+}

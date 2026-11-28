@@ -34,6 +34,7 @@ interface ConversationItem {
     createdAt: Date | string;
     senderId: string;
   } | null;
+  unreadCount: number;
   hasUnread: boolean;
   createdAt: Date | string;
 }
@@ -132,7 +133,6 @@ export default function ConversationList({
     try {
       await deleteConversation(id);
 
-      // لینک گفت‌وگوی حذف‌شده فوراً از لیست برداشته می‌شود.
       setHiddenIds((previous) => {
         const next = new Set(previous);
         next.add(id);
@@ -178,6 +178,8 @@ export default function ConversationList({
         {visibleConversations.map((item) => {
           const isActive = activeConversationId === item.id;
           const user = item.user;
+          const unreadCount = item.unreadCount;
+          const hasUnread = unreadCount > 0;
 
           const displayName =
             user?.name || user?.username || t("deletedAccount");
@@ -198,7 +200,6 @@ export default function ConversationList({
             ? tBadges(badge.key)
             : null;
 
-          // سرور و اولین رندر مرورگر خروجی یکسان دارند.
           const messageTime =
             isClient && item.lastMessage?.createdAt
               ? formatDistanceToNowStrict(
@@ -227,6 +228,10 @@ export default function ConversationList({
             name: displayName,
           });
 
+          const accessibleLabel = badgeDescription
+            ? `${conversationLabel} — ${badgeDescription}`
+            : conversationLabel;
+
           return (
             <div
               key={item.id}
@@ -234,16 +239,16 @@ export default function ConversationList({
                 "group relative flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40",
                 isActive &&
                   "border-e-2 border-primary bg-muted/70 hover:bg-muted/70",
-                item.hasUnread && "bg-primary/[0.04]",
+                hasUnread && "bg-primary/[0.04]",
               )}
             >
               <Link
                 href={href}
                 className="absolute inset-0 z-0 focus-visible:outline-2 focus-visible:outline-primary"
                 aria-label={
-                  badgeDescription
-                    ? `${conversationLabel} — ${badgeDescription}`
-                    : conversationLabel
+                  hasUnread
+                    ? `${accessibleLabel} (${unreadCount})`
+                    : accessibleLabel
                 }
               />
 
@@ -264,8 +269,11 @@ export default function ConversationList({
                   )}
                 </div>
 
-                {item.hasUnread && (
-                  <span className="absolute -top-0.5 -end-0.5 flex h-3.5 w-3.5 items-center justify-center">
+                {hasUnread && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -end-0.5 flex h-3.5 w-3.5 items-center justify-center"
+                  >
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
                     <span className="relative inline-flex h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
                   </span>
@@ -278,7 +286,7 @@ export default function ConversationList({
                     <span
                       className={cn(
                         "truncate text-sm font-semibold tracking-tight",
-                        item.hasUnread
+                        hasUnread
                           ? "font-bold text-foreground"
                           : "text-foreground/90",
                       )}
@@ -308,7 +316,7 @@ export default function ConversationList({
                     <span
                       className={cn(
                         "shrink-0 text-[11px]",
-                        item.hasUnread
+                        hasUnread
                           ? "font-bold text-primary"
                           : "text-muted-foreground/75",
                       )}
@@ -322,7 +330,7 @@ export default function ConversationList({
                   <p
                     className={cn(
                       "flex min-w-0 items-center gap-1.5 text-[13px] leading-snug",
-                      item.hasUnread
+                      hasUnread
                         ? "font-semibold text-foreground"
                         : "text-muted-foreground/85",
                     )}
@@ -336,8 +344,13 @@ export default function ConversationList({
                     </span>
                   </p>
 
-                  {item.hasUnread && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                  {hasUnread && (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold leading-none text-primary-foreground"
+                    >
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
                   )}
                 </div>
               </div>

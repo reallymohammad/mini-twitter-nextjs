@@ -1,10 +1,8 @@
-// ib/dm/actions/dm/messages.ts
 "use server";
 
 import { prisma } from "@/lib/prisma";
 import type { MessageCursor } from "@/lib/dm/types";
 import { revalidatePath } from "next/cache";
-import { createNotification } from "@/lib/notifications/service";
 
 import {
   requireCurrentUserId,
@@ -24,10 +22,14 @@ export async function sendDirectMessage(input: {
     throw new Error("شناسهٔ گفتگو معتبر نیست.");
   }
 
-  const content = typeof input.content === "string" ? input.content.trim() : null;
+  const content =
+    typeof input.content === "string" ? input.content.trim() : null;
   const mediaUrls = input.mediaUrls ?? [];
 
-  if (!Array.isArray(mediaUrls) || mediaUrls.some((url) => typeof url !== "string")) {
+  if (
+    !Array.isArray(mediaUrls) ||
+    mediaUrls.some((url) => typeof url !== "string")
+  ) {
     throw new Error("فهرست فایل‌های پیوست معتبر نیست.");
   }
 
@@ -37,7 +39,10 @@ export async function sendDirectMessage(input: {
 
   const membership = await prisma.userConversation.findUnique({
     where: {
-      userId_conversationId: { userId: senderId, conversationId: input.conversationId },
+      userId_conversationId: {
+        userId: senderId,
+        conversationId: input.conversationId,
+      },
     },
     select: {
       conversation: {
@@ -49,7 +54,6 @@ export async function sendDirectMessage(input: {
               user: {
                 select: {
                   deletedAt: true,
-                  settings: { select: { notifyMessages: true } },
                 },
               },
             },
@@ -59,9 +63,14 @@ export async function sendDirectMessage(input: {
     },
   });
 
-  if (!membership) throw new Error("شما عضو این گفتگو نیستید.");
+  if (!membership) {
+    throw new Error("شما عضو این گفتگو نیستید.");
+  }
 
-  if (membership.conversation.isGroup || membership.conversation.participants.length !== 2) {
+  if (
+    membership.conversation.isGroup ||
+    membership.conversation.participants.length !== 2
+  ) {
     throw new Error("این عملیات فعلاً فقط برای گفت‌وگوی دونفره فعال است.");
   }
 
@@ -83,6 +92,7 @@ export async function sendDirectMessage(input: {
   }
 
   let validReplyToId: string | null = null;
+
   if (typeof input.replyToId === "string" && input.replyToId.trim()) {
     const parentMsg = await prisma.message.findFirst({
       where: {
@@ -92,7 +102,10 @@ export async function sendDirectMessage(input: {
       },
       select: { id: true },
     });
-    if (parentMsg) validReplyToId = parentMsg.id;
+
+    if (parentMsg) {
+      validReplyToId = parentMsg.id;
+    }
   }
 
   const result = await prisma.$transaction(
@@ -107,7 +120,12 @@ export async function sendDirectMessage(input: {
         },
         include: {
           sender: {
-            select: { id: true, username: true, fullName: true, avatarUrl: true },
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              avatarUrl: true,
+            },
           },
           replyTo: {
             select: {
@@ -116,16 +134,21 @@ export async function sendDirectMessage(input: {
               mediaUrls: true,
               senderId: true,
               deletedAt: true,
-              sender: { select: { id: true, username: true, fullName: true } },
+              sender: {
+                select: {
+                  id: true,
+                  username: true,
+                  fullName: true,
+                },
+              },
             },
           },
           reactions: {
-  select: {
-    userId: true,
-    emoji: true,
-  },
-},
-
+            select: {
+              userId: true,
+              emoji: true,
+            },
+          },
         },
       });
 
@@ -135,31 +158,15 @@ export async function sendDirectMessage(input: {
           userId: { in: [senderId, recipient.userId] },
           isDeleted: true,
         },
-        data: { isDeleted: false },
+        data: {
+          isDeleted: false,
+        },
       });
 
-      return {
-        message,
-        recipientId: recipient.userId,
-        shouldNotify: recipient.user.settings?.notifyMessages ?? true,
-      };
+      return { message };
     },
     { maxWait: 10000, timeout: 20000 },
   );
-
-  if (result.shouldNotify) {
-   try {
-  await createNotification({
-    type: "MESSAGE",
-    recipientId: result.recipientId,
-    actorId: senderId,
-    messageId: result.message.id,
-  });
-} catch (error) {
-  console.error("[DM] Notification creation failed:", error);
-}
-
-  }
 
   return { status: "sent" as const, message: result.message };
 }
@@ -186,6 +193,7 @@ export async function getMessagesSince(
   }
 
   let cursorDate: Date | null = null;
+
   if (cursor !== null) {
     if (
       !cursor ||
@@ -195,7 +203,9 @@ export async function getMessagesSince(
     ) {
       throw new Error("نشانگر پیام معتبر نیست.");
     }
+
     cursorDate = new Date(cursor.createdAt);
+
     if (Number.isNaN(cursorDate.getTime())) {
       throw new Error("تاریخ نشانگر پیام معتبر نیست.");
     }
@@ -205,8 +215,12 @@ export async function getMessagesSince(
     where: {
       conversationId,
       deletedAt: null,
-      userDeletions: { none: { userId } },
-      ...(membership.deletedAt ? { createdAt: { gt: membership.deletedAt } } : {}),
+      userDeletions: {
+        none: { userId },
+      },
+      ...(membership.deletedAt
+        ? { createdAt: { gt: membership.deletedAt } }
+        : {}),
       ...(cursorDate && cursor
         ? {
             OR: [
@@ -220,7 +234,12 @@ export async function getMessagesSince(
     take: 201,
     include: {
       sender: {
-        select: { id: true, username: true, fullName: true, avatarUrl: true },
+        select: {
+          id: true,
+          username: true,
+          fullName: true,
+          avatarUrl: true,
+        },
       },
       replyTo: {
         select: {
@@ -229,16 +248,21 @@ export async function getMessagesSince(
           mediaUrls: true,
           senderId: true,
           deletedAt: true,
-          sender: { select: { id: true, username: true, fullName: true } },
+          sender: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+            },
+          },
         },
       },
       reactions: {
-  select: {
-    userId: true,
-    emoji: true,
-  },
-},
-
+        select: {
+          userId: true,
+          emoji: true,
+        },
+      },
     },
   });
 
@@ -250,7 +274,10 @@ export async function getMessagesSince(
     messages,
     hasMore,
     nextCursor: last
-      ? { createdAt: last.createdAt.toISOString(), id: last.id }
+      ? {
+          createdAt: last.createdAt.toISOString(),
+          id: last.id,
+        }
       : cursor,
   };
 }
@@ -294,8 +321,6 @@ export async function deleteDirectMessage(messageId: string) {
         deletedAt: true,
       },
     });
-
-    await tx.notification.deleteMany({ where: { messageId } });
 
     await tx.$queryRaw<{ emitted: boolean }[]>`
       SELECT realtime.send(
@@ -350,7 +375,9 @@ export async function deleteMessageForMe(messageId: string) {
   }
 
   await prisma.messageDeletion.upsert({
-    where: { userId_messageId: { userId, messageId } },
+    where: {
+      userId_messageId: { userId, messageId },
+    },
     create: { userId, messageId },
     update: {},
   });
@@ -361,7 +388,7 @@ export async function deleteMessageForMe(messageId: string) {
 
 export async function deleteSelectedMessages(
   messageIds: string[],
-  scope: "me" | "everyone"
+  scope: "me" | "everyone",
 ): Promise<{
   deletedIds: string[];
   failedIds: string[];
@@ -392,9 +419,14 @@ export async function deleteSelectedMessages(
       } else {
         await deleteMessageForMe(messageId);
       }
+
       deletedIds.push(messageId);
     } catch (error) {
-      console.error("[DM] Could not delete selected message:", messageId, error);
+      console.error(
+        "[DM] Could not delete selected message:",
+        messageId,
+        error,
+      );
       failedIds.push(messageId);
     }
   }

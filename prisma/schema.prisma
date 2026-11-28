@@ -49,6 +49,13 @@ enum NotificationType {
   REPORT_RESOLVED
 }
 
+enum NotificationFilterLevel {
+  EVERYONE
+  FOLLOWING
+  VERIFIED
+  NONE
+}
+
 enum ReportStatus {
   PENDING
   REVIEWED
@@ -166,13 +173,13 @@ model UserSettings {
   locale        String       @default("en")
   updatedAt     DateTime     @updatedAt
 
-  notifyLikes      Boolean @default(true)
-  notifyReplies    Boolean @default(true)
-  notifyFollows    Boolean @default(true)
-  notifyMentions   Boolean @default(true)
-  notifyMessages   Boolean @default(true)
-  notifyReposts    Boolean @default(true)
-  notifyQuotes     Boolean @default(true)
+  notifyLikesFilter    NotificationFilterLevel @default(EVERYONE)
+  notifyRepliesFilter  NotificationFilterLevel @default(EVERYONE)
+  notifyFollowsFilter  NotificationFilterLevel @default(EVERYONE)
+  notifyMentionsFilter NotificationFilterLevel @default(EVERYONE)
+  notifyMessagesFilter NotificationFilterLevel @default(EVERYONE)
+  notifyRepostsFilter  NotificationFilterLevel @default(EVERYONE)
+  notifyQuotesFilter   NotificationFilterLevel @default(EVERYONE)
   showReadReceipts Boolean @default(true)
 }
 

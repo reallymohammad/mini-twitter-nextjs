@@ -29,15 +29,11 @@ export default async function SettingsPage({ params }: Props) {
   const editProfileHref = `/${locale}/settings/profile`;
   const languageHref = `/${locale}/settings/language`;
   const privacyHref = `/${locale}/settings/privacy`;
-  const messagesHref = `/${locale}/settings/messages`; // لینک جدید فعال شد
+  const messagesHref = `/${locale}/settings/messages`;
+  const notificationsHref = `/${locale}/settings/notifications`; // لینک فعال نوتیفیکیشن‌ها
   const homeHref = `/${locale}/home`;
 
   const upcomingSections = [
-    {
-      title: t("notifications"),
-      description: t("notificationsDescription"),
-      icon: Bell,
-    },
     {
       title: t("sessions"),
       description: t("sessionsDescription"),
@@ -112,7 +108,7 @@ export default async function SettingsPage({ params }: Props) {
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
           </Link>
 
-          {/* Messages (Activated) */}
+          {/* Messages */}
           <Link
             href={messagesHref}
             className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-4 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
@@ -123,6 +119,21 @@ export default async function SettingsPage({ params }: Props) {
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">{t("messages")}</span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{t("messagesDescription")}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+          </Link>
+
+          {/* Notifications (Activated) */}
+          <Link
+            href={notificationsHref}
+            className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-4 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-background">
+              <Bell className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{t("notifications")}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{t("notificationsDescription")}</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
           </Link>

@@ -333,7 +333,51 @@
     "messagesEmpty": {
     "title": "Select a conversation",
     "description": "Choose a conversation from the list, or start a new one."
+  },
+   "notificationSettings": {
+  "title": "Notification settings",
+  "description": "Choose who can trigger each type of notification.",
+  "loading": "Loading settings...",
+  "loadError": "Could not load notification settings.",
+  "saveError": "Could not save your settings. Please try again.",
+  "sessionExpired": "Your session has expired. Please sign in again.",
+  "retry": "Try again",
+  "existingNotifications": "Changing these settings does not remove notifications you have already received.",
+  "filters": {
+    "everyone": "Everyone",
+    "following": "People you follow",
+    "verified": "Verified users",
+    "none": "No one"
+  },
+  "likes": {
+    "title": "Likes",
+    "description": "Who can notify you when they like your post."
+  },
+  "replies": {
+    "title": "Replies",
+    "description": "Who can notify you when they reply to your post."
+  },
+  "follows": {
+    "title": "Follows",
+    "description": "Who can notify you when they follow you or send a follow request."
+  },
+  "mentions": {
+    "title": "Mentions",
+    "description": "Who can notify you when they mention you."
+  },
+  "messages": {
+    "title": "Messages",
+    "description": "Who can notify you when they send you a direct message."
+  },
+  "reposts": {
+    "title": "Reposts",
+    "description": "Who can notify you when they repost your post."
+  },
+  "quotes": {
+    "title": "Quotes",
+    "description": "Who can notify you when they quote your post."
   }
+}
 
 
 }

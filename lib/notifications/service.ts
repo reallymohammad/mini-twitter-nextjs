@@ -1,4 +1,8 @@
-import { FollowStatus, NotificationType } from "@prisma/client";
+import {
+  FollowStatus,
+  NotificationFilterLevel,
+  NotificationType,
+} from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
@@ -19,6 +23,58 @@ const PRIVATE_INTERACTION_TYPES: ReadonlySet<NotificationType> = new Set([
   NotificationType.MENTION,
 ]);
 
+export function isVerifiedBadge(badge: unknown): boolean {
+  if (typeof badge === "string") {
+    const value = badge.trim().toUpperCase();
+
+    return (
+      value.length > 0 &&
+      !["NONE", "NO_BADGE", "UNVERIFIED", "NOT_VERIFIED"].includes(value)
+    );
+  }
+
+  return Boolean(badge);
+}
+
+/**
+ * بررسی اینکه آیا بر اساس سطح فیلتر کاربر گیرنده، اعلان باید ساخته شود یا خیر.
+ */
+async function canSendByFilterLevel({
+  level,
+  recipientId,
+  actorId,
+  actorBadge,
+}: {
+  level: NotificationFilterLevel;
+  recipientId: string;
+  actorId: string;
+  actorBadge: unknown;
+}): Promise<boolean> {
+  if (level === "NONE") return false;
+  if (level === "EVERYONE") return true;
+
+  if (level === "VERIFIED") {
+    return isVerifiedBadge(actorBadge);
+  }
+
+  if (level === "FOLLOWING") {
+    // گیرنده باید actor را فالو داشته باشد
+    const follow = await prisma.follow.findUnique({
+      where: {
+        followerId_followingId: {
+          followerId: recipientId,
+          followingId: actorId,
+        },
+      },
+      select: { status: true },
+    });
+
+    return follow?.status === FollowStatus.ACCEPTED;
+  }
+
+  return true;
+}
+
 export async function createNotification({
   type,
   recipientId,
@@ -32,7 +88,7 @@ export async function createNotification({
   }
 
   try {
-    // بلاک دوطرفه
+    // ۱. بررسی بلاک دوطرفه
     const block = await prisma.block.findFirst({
       where: {
         OR: [
@@ -45,7 +101,7 @@ export async function createNotification({
 
     if (block) return null;
 
-    // میوت شدن actor توسط گیرنده
+    // ۲. میوت شدن actor توسط گیرنده
     const isMuted = await prisma.mute.findUnique({
       where: {
         muterId_mutedId: {
@@ -58,13 +114,15 @@ export async function createNotification({
 
     if (isMuted) return null;
 
+    // ۳. واکشی اطلاعات مورد نیاز actor (پرایوت بودن و نشان تأیید برای فیلترها)
     const actor = await prisma.user.findUnique({
       where: { id: actorId },
-      select: { isPrivate: true },
+      select: { isPrivate: true, badge: true },
     });
 
     if (!actor) return null;
 
+    // ۴. بررسی پرایوت بودن برای محتواهای تعاملی
     if (actor.isPrivate && PRIVATE_INTERACTION_TYPES.has(type)) {
       const follow = await prisma.follow.findUnique({
         where: {
@@ -81,28 +139,55 @@ export async function createNotification({
       }
     }
 
-    // تنظیمات اعلان گیرنده
+    // ۵. بررسی فیلترهای جدید تنطیمات گیرنده بر اساس NotificationFilterLevel
     const settings = await prisma.userSettings.findUnique({
       where: { userId: recipientId },
     });
 
     if (settings) {
-      if (type === NotificationType.LIKE && !settings.notifyLikes) return null;
-      if (type === NotificationType.REPOST && !settings.notifyReposts)
+      let activeFilter: NotificationFilterLevel = "EVERYONE";
+
+      switch (type) {
+        case NotificationType.LIKE:
+          activeFilter = settings.notifyLikesFilter;
+          break;
+        case NotificationType.REPLY:
+          activeFilter = settings.notifyRepliesFilter;
+          break;
+        case NotificationType.FOLLOW:
+        case NotificationType.FOLLOW_REQUEST:
+        case NotificationType.FOLLOW_ACCEPT:
+          activeFilter = settings.notifyFollowsFilter;
+          break;
+        case NotificationType.MENTION:
+          activeFilter = settings.notifyMentionsFilter;
+          break;
+        case NotificationType.MESSAGE:
+          activeFilter = settings.notifyMessagesFilter;
+          break;
+        case NotificationType.REPOST:
+          activeFilter = settings.notifyRepostsFilter;
+          break;
+        case NotificationType.QUOTE:
+          activeFilter = settings.notifyQuotesFilter;
+          break;
+        default:
+          activeFilter = "EVERYONE";
+      }
+
+      const isAllowed = await canSendByFilterLevel({
+        level: activeFilter,
+        recipientId,
+        actorId,
+        actorBadge: actor.badge,
+      });
+
+      if (!isAllowed) {
         return null;
-      if (type === NotificationType.QUOTE && !settings.notifyQuotes)
-        return null;
-      if (type === NotificationType.REPLY && !settings.notifyReplies)
-        return null;
-      if (type === NotificationType.FOLLOW && !settings.notifyFollows)
-        return null;
-      if (type === NotificationType.MENTION && !settings.notifyMentions)
-        return null;
-      if (type === NotificationType.MESSAGE && !settings.notifyMessages)
-        return null;
+      }
     }
 
-    // LIKE و REPOST: اگر اعلان قبلی وجود دارد، همان را نگه دار یا احیا کن.
+    // ۶. LIKE و REPOST: اگر اعلان قبلی وجود دارد، همان را احیا کن یا نگه دار
     if (
       postId &&
       (type === NotificationType.LIKE ||
@@ -120,12 +205,10 @@ export async function createNotification({
 
       if (existing) {
         if (existing.deletedAt !== null) {
-          return prisma.notification.update({
+          return await prisma.notification.update({
             where: { id: existing.id },
             data: {
               deletedAt: null,
-              // createdAt و isRead را دست نمی‌زنیم؛
-              // احیا نباید اعلان را دوباره به‌عنوان رویداد تازه نشان دهد.
             },
           });
         }
@@ -134,6 +217,7 @@ export async function createNotification({
       }
     }
 
+    // ۷. ساخت رکورد اعلان جدید
     return await prisma.notification.create({
       data: {
         type,
