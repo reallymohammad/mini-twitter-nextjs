@@ -146,7 +146,7 @@ export async function createSession(userId: string, remember = true) {
   const { ip, uaHash, deviceLabel } = await getClientContext();
 
   // geoip-lite آفلاین است؛ ممکن است برای بعضی IPها نتیجه‌ای پیدا نکند.
-  const location = getLocationFromIp(ip);
+const location = await getLocationFromIp(ip);
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
