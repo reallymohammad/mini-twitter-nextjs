@@ -101,89 +101,112 @@ export default function SessionsClient({
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 px-0 py-6">
+    <div
+      aria-busy={isBusy}
+      className="mx-auto max-w-3xl space-y-8 py-5 sm:py-8"
+    >
       {error && (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+          aria-live="assertive"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
         >
           {error}
         </p>
       )}
 
-      <section>
-        <h2 className="mb-4 text-lg font-bold">
-          {t("connectedAccounts")}
-        </h2>
+      {/* بخش حساب‌های متصل */}
+      <section aria-labelledby="connected-accounts-heading">
+        <div className="mb-3">
+          <h2
+            id="connected-accounts-heading"
+            className="text-base font-bold tracking-tight sm:text-lg"
+          >
+            {t("connectedAccounts")}
+          </h2>
+        </div>
 
-        <div className="divide-y rounded-lg border">
+        <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
           {accounts.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">
+            <p className="px-4 py-5 text-sm leading-6 text-muted-foreground sm:px-5">
               {t("noConnectedAccounts")}
             </p>
           ) : (
-            accounts.map((account) => {
-              const accountBusy = busyKey === `account:${account.id}`;
+            <div className="divide-y divide-border/70">
+              {accounts.map((account) => {
+                const accountBusy = busyKey === `account:${account.id}`;
 
-              return (
-                <div
-                  key={account.id}
-                  className="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/50"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                      <User size={16} aria-hidden="true" />
+                return (
+                  <div
+                    key={account.id}
+                    className="flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                        aria-hidden="true"
+                      >
+                        <User size={18} />
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold leading-6">
+                          {account.fullName || account.username}
+                        </p>
+
+                        <p className="truncate text-sm text-muted-foreground">
+                          @{account.username}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">
-                        {account.fullName || account.username}
-                      </p>
-
-                      <p className="truncate text-xs text-muted-foreground">
-                        @{account.username}
-                      </p>
+                    <div className="flex shrink-0 items-center justify-end self-end sm:self-auto">
+                      {account.isActive ? (
+                        <span className="rounded-full bg-green-500/10 px-3 py-1.5 text-xs font-semibold text-green-600 dark:text-green-400">
+                          {t("active")}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          title={t("removeAccount")}
+                          aria-label={t("removeAccount")}
+                          disabled={isBusy}
+                          onClick={() =>
+                            runAction(`account:${account.id}`, () =>
+                              removeAccountFromDevice(account.id, locale),
+                            )
+                          }
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+                        >
+                          {accountBusy ? (
+                            <LoaderCircle
+                              size={18}
+                              className="animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <LogOut size={18} aria-hidden="true" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
-
-                  {account.isActive ? (
-                    <span className="shrink-0 rounded bg-green-500/10 px-2 py-1 text-[10px] font-bold text-green-600">
-                      {t("active")}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      title={t("removeAccount")}
-                      aria-label={t("removeAccount")}
-                      disabled={isBusy}
-                      onClick={() =>
-                        runAction(`account:${account.id}`, () =>
-                          removeAccountFromDevice(account.id, locale),
-                        )
-                      }
-                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
-                    >
-                      {accountBusy ? (
-                        <LoaderCircle
-                          size={17}
-                          className="animate-spin"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <LogOut size={17} aria-hidden="true" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
         </div>
       </section>
 
-      <section>
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{t("title")}</h2>
+      {/* بخش سشن‌های فعال */}
+      <section aria-labelledby="sessions-heading">
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2
+            id="sessions-heading"
+            className="text-base font-bold tracking-tight sm:text-lg"
+          >
+            {t("title")}
+          </h2>
 
           <button
             type="button"
@@ -191,7 +214,7 @@ export default function SessionsClient({
             onClick={() =>
               runAction("revoke-all", () => revokeAllOtherSessions(locale))
             }
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900/70 dark:hover:bg-red-950/30 sm:w-auto"
           >
             {busyKey === "revoke-all" && (
               <LoaderCircle
@@ -206,7 +229,7 @@ export default function SessionsClient({
         </div>
 
         {sessions.length === 0 ? (
-          <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+          <p className="rounded-2xl border border-border/80 bg-card px-4 py-5 text-sm leading-6 text-muted-foreground shadow-sm sm:px-5">
             {t("noOtherSessions")}
           </p>
         ) : (
@@ -221,45 +244,57 @@ export default function SessionsClient({
               return (
                 <div
                   key={session.id}
-                  className="flex items-center justify-between gap-4 rounded-lg border p-4"
+                  className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-sm transition-colors hover:border-border hover:bg-muted/20 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 >
-                  <div className="flex min-w-0 items-center gap-4">
-                    <div className="shrink-0 rounded-lg bg-muted p-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
+                    <div
+                      className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground sm:size-12"
+                      aria-hidden="true"
+                    >
                       {isPhone ? (
-                        <Smartphone size={20} aria-hidden="true" />
+                        <Smartphone size={21} />
                       ) : (
-                        <Monitor size={20} aria-hidden="true" />
+                        <Monitor size={21} />
                       )}
                     </div>
 
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">
-                        {session.device || t("unknownDevice")}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="min-w-0 break-words font-semibold leading-6">
+                          {session.device || t("unknownDevice")}
+                        </p>
 
                         {isActive && (
-                          <span className="ms-2 text-xs text-green-600">
-                            ({t("currentSession")})
+                          <span className="rounded-full bg-green-500/10 px-2 py-0.5 text-[11px] font-semibold text-green-600 dark:text-green-400">
+                            {t("currentSession")}
                           </span>
                         )}
-                      </p>
+                      </div>
 
-                      <p className="break-words text-xs text-muted-foreground">
-                        {session.ip || "IP..."}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
+                        <span className="break-all [overflow-wrap:anywhere]">
+                          {session.ip || "IP..."}
+                        </span>
+
                         {session.location ? (
                           <>
-                            {" "}
-                            <span aria-hidden="true">·</span>{" "}
-                            {session.location}
+                            <span aria-hidden="true">·</span>
+                            <span className="break-words">
+                              {session.location}
+                            </span>
                           </>
                         ) : null}
-                        {" "}
-                        <span aria-hidden="true">·</span>{" "}
-                        {t("lastSeen", {
-                          time: formatDate(
-                            session.lastSeenAt ?? session.createdAt,
-                          ),
-                        })}
-                      </p>
+
+                        <span aria-hidden="true">·</span>
+
+                        <span>
+                          {t("lastSeen", {
+                            time: formatDate(
+                              session.lastSeenAt ?? session.createdAt,
+                            ),
+                          })}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -274,16 +309,16 @@ export default function SessionsClient({
                           revokeSession(session.id, locale),
                         )
                       }
-                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-red-500 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center self-end rounded-full text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30 sm:self-auto"
                     >
                       {sessionBusy ? (
                         <LoaderCircle
-                          size={18}
+                          size={19}
                           className="animate-spin"
                           aria-hidden="true"
                         />
                       ) : (
-                        <Trash2 size={18} aria-hidden="true" />
+                        <Trash2 size={19} aria-hidden="true" />
                       )}
                     </button>
                   )}
@@ -294,13 +329,19 @@ export default function SessionsClient({
         )}
       </section>
 
-      <section>
-        <h2 className="mb-4 text-lg font-bold">
-          {t("loginHistory")}
-        </h2>
+      {/* بخش تاریخچه ورود */}
+      <section aria-labelledby="login-history-heading">
+        <div className="mb-3">
+          <h2
+            id="login-history-heading"
+            className="text-base font-bold tracking-tight sm:text-lg"
+          >
+            {t("loginHistory")}
+          </h2>
+        </div>
 
         {loginHistory.length === 0 ? (
-          <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+          <p className="rounded-2xl border border-border/80 bg-card px-4 py-5 text-sm leading-6 text-muted-foreground shadow-sm sm:px-5">
             {t("noHistory")}
           </p>
         ) : (
@@ -308,19 +349,27 @@ export default function SessionsClient({
             {loginHistory.map((entry) => (
               <div
                 key={entry.id}
-                className="rounded-lg border p-4"
+                className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5"
               >
-                <p className="font-medium">
+                <p className="break-words font-semibold leading-6">
                   {entry.device || t("unknownDevice")}
                 </p>
 
-                <p className="break-words text-xs text-muted-foreground">
-                  {entry.location || "..."}{" "}
-                  <span aria-hidden="true">·</span>{" "}
-                  {entry.ip || "IP..."}{" "}
-                  <span aria-hidden="true">·</span>{" "}
-                  {formatDate(entry.createdAt)}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
+                  <span className="break-words">
+                    {entry.location || "..."}
+                  </span>
+
+                  <span aria-hidden="true">·</span>
+
+                  <span className="break-all [overflow-wrap:anywhere]">
+                    {entry.ip || "IP..."}
+                  </span>
+
+                  <span aria-hidden="true">·</span>
+
+                  <span>{formatDate(entry.createdAt)}</span>
+                </div>
               </div>
             ))}
           </div>
