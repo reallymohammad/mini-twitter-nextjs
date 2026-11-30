@@ -117,7 +117,6 @@ export async function revokeAllOtherSessions(
       typeof entry.token === "string",
   );
 
-  // پیش از لغو نشست‌ها، توکن‌های معتبر همین دستگاه را شناسایی می‌کنیم.
   const localSessions = entries.length
     ? await prisma.session.findMany({
         where: {
@@ -154,10 +153,7 @@ export async function revokeAllOtherSessions(
   for (const entry of entries) {
     const expectedTokenHash = tokenHashBySessionId.get(entry.sessionId);
 
-    if (
-      expectedTokenHash &&
-      expectedTokenHash === hashToken(entry.token)
-    ) {
+    if (expectedTokenHash && expectedTokenHash === hashToken(entry.token)) {
       await removeAccountSession(entry.sessionId);
     }
   }

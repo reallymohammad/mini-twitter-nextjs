@@ -3,6 +3,8 @@ import { createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { parseDevice } from "@/lib/device";
 import { AuthEventType, Prisma } from "@prisma/client";
+import { getLocationFromIp } from "@/lib/geoip";
+
 
 // تغییر نام به __Host-session فقط با برنامهٔ انتقال انجام شود؛ وگرنه همهٔ کاربران خارج می‌شوند.
 const COOKIE_NAME = "session";
@@ -143,10 +145,14 @@ export async function createSession(userId: string, remember = true) {
   const now = new Date();
   const { ip, uaHash, deviceLabel } = await getClientContext();
 
+  // geoip-lite آفلاین است؛ ممکن است برای بعضی IPها نتیجه‌ای پیدا نکند.
+  const location = getLocationFromIp(ip);
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { tokenVersion: true },
   });
+
   if (!user) {
     throw new Error("User not found");
   }
@@ -180,6 +186,7 @@ export async function createSession(userId: string, remember = true) {
     sessionId: session.id,
     ip,
     uaHash,
+    meta: location ? { location } : undefined,
   });
 
   return { session, token };

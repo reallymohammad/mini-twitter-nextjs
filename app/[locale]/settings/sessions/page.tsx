@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowLeft, MonitorSmartphone } from "lucide-react";
 
 import { prisma } from "@/lib/prisma";
+import { getLocationFromIp } from "@/lib/geoip";
 import {
   getActiveSession,
   getSessionCookiePayload,
@@ -204,11 +205,15 @@ export default async function SessionsPage({ params }: Props) {
             id: session.id,
             device: session.deviceLabel ?? session.device,
             ip: session.ip,
+            location: getLocationFromIp(session.ip),
             expiresAt: session.expiresAt,
             createdAt: session.createdAt,
             lastSeenAt: session.lastSeenAt,
           }))}
-          loginHistory={loginHistory}
+          loginHistory={loginHistory.map((entry) => ({
+            ...entry,
+            location: entry.location ?? getLocationFromIp(entry.ip),
+          }))}
           activeSessionId={activeSession.id}
         />
       </div>

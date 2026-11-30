@@ -53,6 +53,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/bcryptjs": "^2.4.6",
+    "@types/geoip-lite": "^1.4.4",
     "@types/node": "^20",
     "@types/pg": "^8.20.0",
     "@types/react": "^19",

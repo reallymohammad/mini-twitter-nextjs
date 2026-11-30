@@ -31,6 +31,7 @@ type SessionItem = {
   id: string;
   device: string | null;
   ip: string | null;
+  location: string | null;
   expiresAt: DateValue;
   createdAt: DateValue;
   lastSeenAt: DateValue | null;
@@ -122,8 +123,7 @@ export default function SessionsClient({
             </p>
           ) : (
             accounts.map((account) => {
-              const accountBusy =
-                busyKey === `account:${account.id}`;
+              const accountBusy = busyKey === `account:${account.id}`;
 
               return (
                 <div
@@ -158,10 +158,7 @@ export default function SessionsClient({
                       disabled={isBusy}
                       onClick={() =>
                         runAction(`account:${account.id}`, () =>
-                          removeAccountFromDevice(
-                            account.id,
-                            locale,
-                          ),
+                          removeAccountFromDevice(account.id, locale),
                         )
                       }
                       className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
@@ -190,14 +187,9 @@ export default function SessionsClient({
 
           <button
             type="button"
-            disabled={
-              !hasOtherSessions ||
-              isBusy
-            }
+            disabled={!hasOtherSessions || isBusy}
             onClick={() =>
-              runAction("revoke-all", () =>
-                revokeAllOtherSessions(locale),
-              )
+              runAction("revoke-all", () => revokeAllOtherSessions(locale))
             }
             className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
           >
@@ -221,8 +213,7 @@ export default function SessionsClient({
           <div className="space-y-3">
             {sessions.map((session) => {
               const isActive = session.id === activeSessionId;
-              const sessionBusy =
-                busyKey === `session:${session.id}`;
+              const sessionBusy = busyKey === `session:${session.id}`;
               const isPhone = /iphone|android|mobile/i.test(
                 session.device ?? "",
               );
@@ -235,15 +226,9 @@ export default function SessionsClient({
                   <div className="flex min-w-0 items-center gap-4">
                     <div className="shrink-0 rounded-lg bg-muted p-3">
                       {isPhone ? (
-                        <Smartphone
-                          size={20}
-                          aria-hidden="true"
-                        />
+                        <Smartphone size={20} aria-hidden="true" />
                       ) : (
-                        <Monitor
-                          size={20}
-                          aria-hidden="true"
-                        />
+                        <Monitor size={20} aria-hidden="true" />
                       )}
                     </div>
 
@@ -259,12 +244,19 @@ export default function SessionsClient({
                       </p>
 
                       <p className="break-words text-xs text-muted-foreground">
-                        {session.ip || "IP..."}{" "}
+                        {session.ip || "IP..."}
+                        {session.location ? (
+                          <>
+                            {" "}
+                            <span aria-hidden="true">·</span>{" "}
+                            {session.location}
+                          </>
+                        ) : null}
+                        {" "}
                         <span aria-hidden="true">·</span>{" "}
                         {t("lastSeen", {
                           time: formatDate(
-                            session.lastSeenAt ??
-                              session.createdAt,
+                            session.lastSeenAt ?? session.createdAt,
                           ),
                         })}
                       </p>
