@@ -169,6 +169,41 @@ export default async function SessionsPage({ params }: Props) {
     return a.isActive ? -1 : 1;
   });
 
+  // برای IPهای تکراری در سشن‌ها و تاریخچه، فقط یک درخواست ارسال می‌شود.
+  const locationRequests = new Map<string, Promise<string | null>>();
+
+  function resolveLocation(ip: string | null): Promise<string | null> {
+    if (!ip) return Promise.resolve(null);
+
+    let request = locationRequests.get(ip);
+    if (!request) {
+      request = getLocationFromIp(ip);
+      locationRequests.set(ip, request);
+    }
+
+    return request;
+  }
+
+  const [formattedSessions, formattedHistory] = await Promise.all([
+    Promise.all(
+      sessions.map(async (session) => ({
+        id: session.id,
+        device: session.deviceLabel ?? session.device,
+        ip: session.ip,
+        location: await resolveLocation(session.ip),
+        expiresAt: session.expiresAt,
+        createdAt: session.createdAt,
+        lastSeenAt: session.lastSeenAt,
+      })),
+    ),
+    Promise.all(
+      loginHistory.map(async (entry) => ({
+        ...entry,
+        location: entry.location ?? (await resolveLocation(entry.ip)),
+      })),
+    ),
+  ]);
+
   return (
     <main className="min-h-screen bg-background">
       <div className="mx-auto max-w-xl px-4 py-8">
@@ -185,14 +220,10 @@ export default async function SessionsPage({ params }: Props) {
           </Link>
 
           <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted/40">
-            <MonitorSmartphone
-              className="h-5 w-5"
-              aria-hidden="true"
-            />
+            <MonitorSmartphone className="h-5 w-5" aria-hidden="true" />
           </div>
 
           <h1 className="text-lg font-bold">{t("title")}</h1>
-
           <p className="mt-1 text-sm text-muted-foreground">
             {t("description")}
           </p>
@@ -201,19 +232,8 @@ export default async function SessionsPage({ params }: Props) {
         <SessionsClient
           locale={locale}
           accounts={accounts}
-          sessions={sessions.map((session) => ({
-            id: session.id,
-            device: session.deviceLabel ?? session.device,
-            ip: session.ip,
-            location: getLocationFromIp(session.ip),
-            expiresAt: session.expiresAt,
-            createdAt: session.createdAt,
-            lastSeenAt: session.lastSeenAt,
-          }))}
-          loginHistory={loginHistory.map((entry) => ({
-            ...entry,
-            location: entry.location ?? getLocationFromIp(entry.ip),
-          }))}
+          sessions={formattedSessions}
+          loginHistory={formattedHistory}
           activeSessionId={activeSession.id}
         />
       </div>

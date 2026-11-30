@@ -1,15 +1,19 @@
 // lib/geoip.ts
 
+// یک کش ساده در حافظه تا برای یک IP درخواست تکراری ارسال نشود
+const ipCache = new Map<string, string | null>();
+
 /**
- * تشخیص نام کشور و شهر با متد سبک و کاملاً سازگار با Next.js / Edge / Serverless
- * بدون وابستگی به فایل‌های محلی دیتابیس C++ یا باینری
+ * تبدیل IP به کشور و شهر به صورت async، بدون ارور باندلر و فایل‌های باینری
  */
-export function getLocationFromIp(ip: string | null | undefined): string | null {
+export async function getLocationFromIp(
+  ip: string | null | undefined
+): Promise<string | null> {
   if (!ip) return null;
 
   const clientIp = ip.split(",")[0].trim();
 
-  // کنترل لوکال‌هاست و رنج‌های خصوصی
+  // کنترل لوکال‌هاست و رنج‌های خصوصی شبکه
   if (
     clientIp === "::1" ||
     clientIp === "127.0.0.1" ||
@@ -20,39 +24,42 @@ export function getLocationFromIp(ip: string | null | undefined): string | null 
     return "Localhost";
   }
 
-  return null;
-}
+  // بررسی کش حافظه
+  if (ipCache.has(clientIp)) {
+    return ipCache.get(clientIp) ?? null;
+  }
 
-/**
- * استخراج لوکیشن از هدرهای پروکسی / هاستینگ (Vercel, Cloudflare, Nginx)
- * این دقیق‌ترین و سریع‌ترین روش در محیط پروداکشن سرورلس است
- */
-export function getLocationFromHeaders(headersList: Headers): string | null {
-  // 1. هدرهای Vercel / Cloudflare / Reverse Proxy
-  const city =
-    headersList.get("x-vercel-ip-city") ||
-    headersList.get("cf-ipcity");
+  try {
+    // فراخوانی سرویس رایگان و سریع IP Lookup با فچ Next.js و کش طولانی‌مدت (یک روز)
+    const res = await fetch(
+      `http://ip-api.com/json/${clientIp}?fields=status,country,city`,
+      {
+        next: { revalidate: 86400 }, // کش کردن به مدت ۲۴ ساعت
+        signal: AbortSignal.timeout(2000), // حداکثر تاخیر ۲ ثانیه تا صفحه معطل نشود
+      }
+    );
 
-  const country =
-    headersList.get("x-vercel-ip-country") ||
-    headersList.get("cf-ipcountry");
-
-  const region =
-    headersList.get("x-vercel-ip-country-region") ||
-    headersList.get("cf-region");
-
-  if (city && country) {
-    try {
-      // دیکود کردن کاراکترهای اسکی/یونیکد در هدر شهر (مثل decodeURIComponent)
-      return `${decodeURIComponent(city)}, ${country}`;
-    } catch {
-      return `${city}, ${country}`;
+    if (!res.ok) {
+      ipCache.set(clientIp, null);
+      return null;
     }
-  }
 
-  if (country) {
-    return country;
-  }
+    const data = (await res.json()) as {
+      status?: string;
+      country?: string;
+      city?: string;
+    };
 
-  return null;
+    if (data.status === "success") {
+      const parts = [data.city, data.country].filter(Boolean);
+      const result = parts.length > 0 ? parts.join(", ") : null;
+      ipCache.set(clientIp, result);
+      return result;
+    }
+
+    ipCache.set(clientIp, null);
+    return null;
+  } catch {
+    return null;
+  }
 }
