@@ -80,6 +80,23 @@ enum SearchEntryType {
   HASHTAG
 }
 
+// [AUTH] رویدادهای امنیتی. مقادیر باید با لیست نهایی طراحی تطبیق داده شود
+enum AuthEventType {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  SESSION_REVOKED
+  SESSIONS_REVOKED_ALL
+  TOKEN_ROTATED
+  TOKEN_REUSE_DETECTED
+  PASSWORD_CHANGED
+  NEW_DEVICE
+  NEW_COUNTRY
+  RATE_LIMITED
+  SUSPICIOUS_BLOCKED
+  ACCOUNT_LOCKED
+}
+
 // ==========================================
 // USER & SETTINGS
 // ==========================================
@@ -91,6 +108,16 @@ model User {
   email        String?   @unique
   passwordHash String?
   sessions     Session[]
+
+  // [AUTH] امنیت حساب
+  tokenVersion      Int       @default(0)
+  passwordChangedAt DateTime?
+  lockedUntil       DateTime? // قفل موقت، نه دائمی
+
+  authEvents       AuthEvent[]
+  knownDevices     KnownDevice[]
+  knownCountries   KnownCountry[]
+  securitySettings UserSecuritySettings?
 
   // Profile
   bio           String?
@@ -180,7 +207,7 @@ model UserSettings {
   notifyMessagesFilter NotificationFilterLevel @default(EVERYONE)
   notifyRepostsFilter  NotificationFilterLevel @default(EVERYONE)
   notifyQuotesFilter   NotificationFilterLevel @default(EVERYONE)
-  showReadReceipts Boolean @default(true)
+  showReadReceipts     Boolean                 @default(true)
 }
 
 // ==========================================
@@ -503,19 +530,126 @@ model Appeal {
   createdAt DateTime     @default(now())
 }
 
+// ==========================================
+// AUTH & SESSIONS (final state after M1–M6)
+// ==========================================
+
 model Session {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  device    String? // "iPhone 15 / iOS 18" یا "Chrome / macOS"
-  ip        String?
-  expiresAt DateTime
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash    String @unique // SHA-256 توکن؛ بدون default
+  familyId     String
+  tokenVersion Int // snapshot از User.tokenVersion؛ بدون default
+
+  uaHash      String?
+  deviceLabel String?
+  deviceId    String? // هش؛ هرگز برای احراز هویت
+  country     String? @db.VarChar(2)
+
+  /// @deprecated فقط برای دوره‌ی انتقال؛ جایگزین: deviceLabel
+  device String?
+  ip     String?
+
+  lastSeenAt        DateTime  @default(now())
+  rotatedAt         DateTime  @default(now())
+  expiresAt         DateTime
+  absoluteExpiresAt DateTime // CHECK در DB: expiresAt <= absoluteExpiresAt
+  revokedAt         DateTime?
+  revokedReason     String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  history        SessionHistory[]
+  authEvents     AuthEvent[]
+  consumedTokens ConsumedToken[]
+
   @@index([userId])
   @@index([expiresAt])
+  @@index([familyId])
+  @@index([userId, revokedAt, expiresAt])
+}
+
+model SessionHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  sessionId String?
+  session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  ip        String
+  location  String?
+  device    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([sessionId])
+}
+
+model ConsumedToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  sessionId String?
+  session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  userId    String // بدون FK: شواهد replay بعد از حذف کاربر/نشست باقی بماند
+  familyId  String
+
+  consumedAt DateTime @default(now())
+  expiresAt  DateTime // absoluteExpiresAt + RETENTION_MARGIN
+
+  @@index([expiresAt])
+  @@index([familyId])
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model AuthEvent {
+  id        String        @id @default(cuid())
+  type      AuthEventType
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessionId String?
+  session   Session?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  ip       String?
+  country  String? @db.VarChar(2)
+  uaHash   String?
+  deviceId String? // هش
+  meta     Json? // فقط کلیدهای allowlist؛ هرگز secret
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+  @@index([createdAt])
+}
+
+model KnownDevice {
+  userId    String
+  deviceId  String // هش
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstSeen DateTime @default(now())
+  lastSeen  DateTime @default(now())
+
+  @@id([userId, deviceId])
+}
+
+model KnownCountry {
+  userId    String
+  country   String   @db.VarChar(2)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstSeen DateTime @default(now())
+  lastSeen  DateTime @default(now())
+
+  @@id([userId, country])
+}
+
+model UserSecuritySettings {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  loginAlerts Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
 }
 
 // ==========================================

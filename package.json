@@ -28,6 +28,7 @@
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
     "framer-motion": "^12.42.2",
+    "geoip-lite": "^2.0.3",
     "lucide-react": "^1.81.0",
     "motion": "^14.14.0",
     "next": "16.2.11",

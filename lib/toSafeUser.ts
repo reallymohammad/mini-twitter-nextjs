@@ -7,11 +7,18 @@ export function toSafeUser(user: User) {
     fullName: user.fullName,
     email: user.email,
     avatarUrl: user.avatarUrl,
-    bannerUrl: user.coverImageUrl,
+    coverImageUrl: user.coverImageUrl,
     bio: user.bio,
+    location: user.location,
+    website: user.website,
     isPrivate: user.isPrivate,
     badge: user.badge,
     role: user.role,
-    createdAt: user.createdAt,
+    postsCount: user.postsCount,
+    followersCount: user.followersCount,
+    followingCount: user.followingCount,
+    createdAt: user.createdAt.toISOString(),
   };
 }
+
+export type SafeUser = ReturnType<typeof toSafeUser>;

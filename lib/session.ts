@@ -1,213 +1,496 @@
 import { cookies, headers } from "next/headers";
+import { createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { parseDevice } from "@/lib/device";
+import { AuthEventType, Prisma } from "@prisma/client";
 
-
+// تغییر نام به __Host-session فقط با برنامهٔ انتقال انجام شود؛ وگرنه همهٔ کاربران خارج می‌شوند.
 const COOKIE_NAME = "session";
-const SESSION_DURATION_DAYS = 30;
-const SESSION_DURATION_DAYS_SHORT = 1; // remember = false
 
-type SessionCookiePayload = {
-  sessionIds: string[];
+const DAY_MS = 86_400_000;
+const SLIDING_EXPIRATION_DAYS = 7;
+const ABSOLUTE_EXPIRATION_DAYS = 30;
+const SHORT_SESSION_DAYS = 1;
+const LAST_SEEN_UPDATE_MS = 15 * 60 * 1000;
+const ROTATION_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000; // بازه ۶ ساعته برای چرخش توکن
+const RACE_WINDOW_MS = 10 * 1000; // پنجره ۱۰ ثانیه‌ای درخواست‌های هم‌زمان
+const RETENTION_MARGIN_MS = DAY_MS;
+
+export type SessionAccountEntry = {
+  sessionId: string;
+  token: string;
+  userId: string;
+};
+
+export type SessionCookiePayload = {
+  accounts: SessionAccountEntry[];
   activeSessionId: string;
 };
 
-function getExpiryDate(remember: boolean) {
-  const days = remember ? SESSION_DURATION_DAYS : SESSION_DURATION_DAYS_SHORT;
-  return new Date(Date.now() + days * 86400_000);
+type SessionWithUser = Prisma.SessionGetPayload<{ include: { user: true } }>;
+
+// ==========================================
+// HELPERS & CRYPTO
+// ==========================================
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
-function getCookieOptions(remember: boolean) {
-  const isProduction = process.env.NODE_ENV === "production" && process.env.VERCEL === "1";
+export function generateSecureToken(): string {
+  return randomBytes(32).toString("hex");
+}
 
+function getCookieOptions(maxAgeSeconds: number) {
+  const isProduction = process.env.NODE_ENV === "production";
   return {
     httpOnly: true,
     secure: isProduction,
     sameSite: "lax" as const,
     path: "/",
-    maxAge: remember
-      ? SESSION_DURATION_DAYS * 86400
-      : SESSION_DURATION_DAYS_SHORT * 86400,
+    maxAge: maxAgeSeconds,
   };
 }
 
+function maxAgeFor(days: number) {
+  return days * 86400;
+}
 
-// ساخت سشن جدید در DB
-export async function createSession(userId: string, remember = true) {
+async function getClientContext() {
   const headersList = await headers();
   const ua = headersList.get("user-agent") ?? undefined;
-  const ip = headersList.get("x-forwarded-for") ?? undefined;
 
-  return prisma.session.create({
-    data: {
-      userId,
-      device: parseDevice(ua),
-      ip,
-      expiresAt: getExpiryDate(remember),
-    },
-  });
+  // فقط از هدر پروکسی مورد اعتماد خوانده می‌شود
+  const trustedIpHeader = process.env.TRUSTED_CLIENT_IP_HEADER;
+  const ip = trustedIpHeader
+    ? headersList.get(trustedIpHeader)?.split(",")[0]?.trim() ?? undefined
+    : undefined;
+
+  const uaHash = ua ? createHash("sha256").update(ua).digest("hex") : undefined;
+  const deviceLabel = parseDevice(ua);
+
+  return { ip, uaHash, deviceLabel };
 }
 
-// ورود عادی -> جایگزینی کامل کوکی
-export async function setSessionCookie(sessionId: string, remember = true) {
-  const cookieStore = await cookies();
-  const payload: SessionCookiePayload = {
-    sessionIds: [sessionId],
-    activeSessionId: sessionId,
-  };
-  cookieStore.set(COOKIE_NAME, JSON.stringify(payload), getCookieOptions(remember));
-}
-
-// افزودن اکانت جدید به لیست موجود
-export async function addAccountSession(sessionId: string, remember = true) {
-  const cookieStore = await cookies();
-  const current = await getSessionCookiePayload();
-  const sessionIds = current
-    ? Array.from(new Set([...current.sessionIds, sessionId]))
-    : [sessionId];
-
-  cookieStore.set(
-    COOKIE_NAME,
-    JSON.stringify({ sessionIds, activeSessionId: sessionId }),
-    getCookieOptions(remember)
+function isValidEntry(value: unknown): value is SessionAccountEntry {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.sessionId === "string" &&
+    typeof v.token === "string" &&
+    typeof v.userId === "string"
   );
 }
 
-// خواندن کوکی خام (اکنون export شده - استفاده در route handlerها هم لازمه)
+async function logAuthEvent(data: Prisma.AuthEventUncheckedCreateInput) {
+  await prisma.authEvent.create({ data }).catch(() => null);
+}
+
+function isSessionUsable(session: SessionWithUser, now: Date) {
+  return (
+    !session.revokedAt &&
+    session.expiresAt > now &&
+    session.absoluteExpiresAt > now &&
+    session.tokenVersion === session.user.tokenVersion &&
+    !session.user.deletedAt
+  );
+}
+
+// ==========================================
+// COOKIE MANAGEMENT
+// ==========================================
+
 export async function getSessionCookiePayload(): Promise<SessionCookiePayload | null> {
   const cookieStore = await cookies();
   const raw = cookieStore.get(COOKIE_NAME)?.value;
   if (!raw) return null;
+
   try {
-    return JSON.parse(raw) as SessionCookiePayload;
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as Record<string, unknown>).accounts) &&
+      typeof (parsed as Record<string, unknown>).activeSessionId === "string"
+    ) {
+      const p = parsed as SessionCookiePayload;
+      const accounts = p.accounts.filter(isValidEntry);
+      if (accounts.length === 0) return null;
+      return { accounts, activeSessionId: p.activeSessionId };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-// گرفتن فقط id سشن فعال، بدون query به DB (سبک، برای middleware/چک سریع)
+async function saveSessionCookiePayload(
+  payload: SessionCookiePayload,
+  maxAgeSeconds = maxAgeFor(ABSOLUTE_EXPIRATION_DAYS)
+) {
+  const cookieStore = await cookies();
+  cookieStore.set(COOKIE_NAME, JSON.stringify(payload), getCookieOptions(maxAgeSeconds));
+}
+
+// ==========================================
+// SESSION OPERATIONS
+// ==========================================
+
+/**
+ * ایجاد سشن جدید در دیتابیس
+ */
+export async function createSession(userId: string, remember = true) {
+  const now = new Date();
+  const { ip, uaHash, deviceLabel } = await getClientContext();
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { tokenVersion: true },
+  });
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  const token = generateSecureToken();
+  const tokenHash = hashToken(token);
+
+  const slidingDays = remember ? SLIDING_EXPIRATION_DAYS : SHORT_SESSION_DAYS;
+  const absoluteDays = remember ? ABSOLUTE_EXPIRATION_DAYS : SHORT_SESSION_DAYS;
+
+  const session = await prisma.session.create({
+    data: {
+      userId,
+      tokenHash,
+      familyId: randomBytes(16).toString("hex"),
+      tokenVersion: user.tokenVersion,
+      uaHash,
+      deviceLabel,
+      device: deviceLabel,
+      ip,
+      lastSeenAt: now,
+      rotatedAt: now,
+      expiresAt: new Date(now.getTime() + slidingDays * DAY_MS),
+      absoluteExpiresAt: new Date(now.getTime() + absoluteDays * DAY_MS),
+    },
+  });
+
+  await logAuthEvent({
+    type: AuthEventType.LOGIN_SUCCESS,
+    userId,
+    sessionId: session.id,
+    ip,
+    uaHash,
+  });
+
+  return { session, token };
+}
+
+/**
+ * ست کردن کوکی اولیه ورود
+ */
+export async function setSessionCookie(
+  sessionId: string,
+  token: string,
+  userId: string,
+  remember = true
+) {
+  const maxAge = maxAgeFor(remember ? ABSOLUTE_EXPIRATION_DAYS : SHORT_SESSION_DAYS);
+  await saveSessionCookiePayload(
+    {
+      accounts: [{ sessionId, token, userId }],
+      activeSessionId: sessionId,
+    },
+    maxAge
+  );
+}
+
+/**
+ * اضافه کردن سشن جدید به لیست اکانت‌های لاگین‌شده
+ */
+export async function addAccountSession(
+  sessionId: string,
+  token: string,
+  userId: string,
+  remember = true
+) {
+  const current = await getSessionCookiePayload();
+  const accounts = current ? current.accounts.filter((a) => a.userId !== userId) : [];
+  accounts.push({ sessionId, token, userId });
+
+  const maxAge = maxAgeFor(remember ? ABSOLUTE_EXPIRATION_DAYS : SHORT_SESSION_DAYS);
+  await saveSessionCookiePayload({ accounts, activeSessionId: sessionId }, maxAge);
+}
+
 export async function getActiveSessionId(): Promise<string | null> {
   const payload = await getSessionCookiePayload();
   return payload?.activeSessionId ?? null;
 }
 
-// گرفتن کاربر جاری (استفاده در server components / route handlers)
-export async function getCurrentUser() {
-  const activeSessionId = await getActiveSessionId();
-  if (!activeSessionId) return null;
+/**
+ * لغو کل family در صورت کشف Replay Attack
+ */
+async function revokeFamily(familyId: string, userId: string) {
+  await prisma.session.updateMany({
+    where: { familyId, revokedAt: null },
+    data: { revokedAt: new Date(), revokedReason: "TOKEN_REUSE_DETECTED" },
+  });
+
+  await logAuthEvent({
+    type: AuthEventType.TOKEN_REUSE_DETECTED,
+    userId,
+    meta: { reason: "token_reuse" },
+  });
+}
+
+async function handleUnknownToken(tokenHash: string, now: Date) {
+  const consumed = await prisma.consumedToken.findUnique({ where: { tokenHash } });
+  if (!consumed) return;
+
+  // اگر درخواست هم‌زمان در پنجره ۱۰ ثانیه‌ای مجاز باشد، family لغو نمی‌شود
+  if (now.getTime() - consumed.consumedAt.getTime() <= RACE_WINDOW_MS) return;
+
+  await revokeFamily(consumed.familyId, consumed.userId);
+}
+
+/**
+ * دریافت سشن فعال جاری و اعتبارسنجی امنیتی
+ */
+export async function getActiveSession(): Promise<SessionWithUser | null> {
+  const payload = await getSessionCookiePayload();
+  if (!payload) return null;
+
+  const activeEntry = payload.accounts.find(
+    (a) => a.sessionId === payload.activeSessionId
+  );
+  if (!activeEntry) return null;
+
+  const tokenHash = hashToken(activeEntry.token);
+  const now = new Date();
 
   const session = await prisma.session.findUnique({
-    where: { id: activeSessionId },
+    where: { tokenHash },
     include: { user: true },
   });
 
-  if (!session || session.expiresAt < new Date()) {
+  if (!session) {
+    await handleUnknownToken(tokenHash, now);
     return null;
   }
 
-  return session.user;
-}
+  if (!isSessionUsable(session, now)) return null;
 
-// سوییچ بین اکانت‌های موجود در کوکی
-export async function switchAccount(sessionId: string) {
-  const payload = await getSessionCookiePayload();
-  if (!payload || !payload.sessionIds.includes(sessionId)) {
-    throw new Error("Session not found in current cookie");
+  // تمدید لغزان lastSeenAt هر ۱۵ دقیقه
+  if (now.getTime() - session.lastSeenAt.getTime() > LAST_SEEN_UPDATE_MS) {
+    const newExpiresAt = new Date(
+      Math.min(
+        now.getTime() + SLIDING_EXPIRATION_DAYS * DAY_MS,
+        session.absoluteExpiresAt.getTime()
+      )
+    );
+
+    await prisma.session
+      .update({
+        where: { id: session.id },
+        data: { lastSeenAt: now, expiresAt: newExpiresAt },
+      })
+      .catch(() => null);
   }
-
-  const session = await prisma.session.findUnique({ where: { id: sessionId } });
-  if (!session || session.expiresAt < new Date()) {
-    throw new Error("Session expired");
-  }
-
-  const cookieStore = await cookies();
-  cookieStore.set(
-    COOKIE_NAME,
-    JSON.stringify({ ...payload, activeSessionId: sessionId }),
-    getCookieOptions(true)
-  );
 
   return session;
 }
 
-// خروج از یک اکانت خاص
-export async function removeAccountSession(sessionId: string) {
-  await prisma.session.delete({ where: { id: sessionId } }).catch(() => null);
+/**
+ * چرخش توکن سشن فعال با تراکنش شرطی و ضد race-condition
+ */
+export async function rotateActiveSessionIfDue(): Promise<boolean> {
+  const payload = await getSessionCookiePayload();
+  if (!payload) return false;
 
+  const entry = payload.accounts.find((a) => a.sessionId === payload.activeSessionId);
+  if (!entry) return false;
+
+  const now = new Date();
+  const oldHash = hashToken(entry.token);
+
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: oldHash },
+    include: { user: true },
+  });
+  if (!session || !isSessionUsable(session, now)) return false;
+  if (now.getTime() - session.rotatedAt.getTime() < ROTATION_MIN_INTERVAL_MS) return false;
+
+  const newToken = generateSecureToken();
+  const newHash = hashToken(newToken);
+
+  const rotated = await prisma.$transaction(async (tx) => {
+    const res = await tx.session.updateMany({
+      where: { id: session.id, tokenHash: oldHash, revokedAt: null },
+      data: { tokenHash: newHash, rotatedAt: now },
+    });
+    if (res.count !== 1) return false;
+
+    await tx.consumedToken.create({
+      data: {
+        tokenHash: oldHash,
+        sessionId: session.id,
+        userId: session.userId,
+        familyId: session.familyId,
+        consumedAt: now,
+        expiresAt: new Date(session.absoluteExpiresAt.getTime() + RETENTION_MARGIN_MS),
+      },
+    });
+    return true;
+  });
+
+  if (!rotated) return false;
+
+  const accounts = payload.accounts.map((a) =>
+    a.sessionId === session.id ? { ...a, token: newToken } : a
+  );
+  const remainingSeconds = Math.max(
+    1,
+    Math.floor((session.absoluteExpiresAt.getTime() - now.getTime()) / 1000)
+  );
+  await saveSessionCookiePayload(
+    { accounts, activeSessionId: payload.activeSessionId },
+    remainingSeconds
+  );
+  return true;
+}
+
+/**
+ * دریافت کاربر فعال
+ */
+export async function getCurrentUser() {
+  const session = await getActiveSession();
+  return session?.user ?? null;
+}
+
+/**
+ * تعویض نشست فعال بین حساب‌ها
+ */
+export async function switchAccount(sessionId: string) {
+  const payload = await getSessionCookiePayload();
+  if (!payload) {
+    throw new Error("No active sessions found");
+  }
+
+  const account = payload.accounts.find((a) => a.sessionId === sessionId);
+  if (!account) {
+    throw new Error("Session not found in current device sessions");
+  }
+
+  const now = new Date();
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: hashToken(account.token) },
+    include: { user: true },
+  });
+
+  if (!session || !isSessionUsable(session, now)) {
+    const updatedAccounts = payload.accounts.filter((a) => a.sessionId !== sessionId);
+    if (updatedAccounts.length === 0) {
+      const cookieStore = await cookies();
+      cookieStore.delete(COOKIE_NAME);
+    } else {
+      await saveSessionCookiePayload({
+        accounts: updatedAccounts,
+        activeSessionId:
+          payload.activeSessionId === sessionId
+            ? updatedAccounts[0].sessionId
+            : payload.activeSessionId,
+      });
+    }
+    throw new Error("Session expired or revoked");
+  }
+
+  await saveSessionCookiePayload({
+    accounts: payload.accounts,
+    activeSessionId: sessionId,
+  });
+
+  return session;
+}
+
+/**
+ * خروج از یک اکانت مشخص
+ */
+export async function removeAccountSession(sessionId: string) {
   const payload = await getSessionCookiePayload();
   if (!payload) return;
 
-  const remaining = payload.sessionIds.filter((id) => id !== sessionId);
-  const cookieStore = await cookies();
+  const targetAccount = payload.accounts.find((a) => a.sessionId === sessionId);
+  if (targetAccount) {
+    const row = await prisma.session
+      .findUnique({
+        where: { tokenHash: hashToken(targetAccount.token) },
+        select: { id: true, userId: true },
+      })
+      .catch(() => null);
 
+    if (row) {
+      await prisma.session
+        .update({
+          where: { id: row.id },
+          data: { revokedAt: new Date(), revokedReason: "USER_LOGOUT" },
+        })
+        .catch(() => null);
+
+      await logAuthEvent({
+        type: AuthEventType.LOGOUT,
+        userId: row.userId,
+        sessionId: row.id,
+      });
+    }
+  }
+
+  const remaining = payload.accounts.filter((a) => a.sessionId !== sessionId);
   if (remaining.length === 0) {
+    const cookieStore = await cookies();
     cookieStore.delete(COOKIE_NAME);
     return;
   }
 
-  const activeSessionId =
-    payload.activeSessionId === sessionId ? remaining[0] : payload.activeSessionId;
-
-  cookieStore.set(
-    COOKIE_NAME,
-    JSON.stringify({ sessionIds: remaining, activeSessionId }),
-    getCookieOptions(true)
-  );
+  await saveSessionCookiePayload({
+    accounts: remaining,
+    activeSessionId:
+      payload.activeSessionId === sessionId ? remaining[0].sessionId : payload.activeSessionId,
+  });
 }
 
-// خروج کامل از همه اکانت‌ها
+/**
+ * خروج کامل از تمامی اکانت‌ها
+ */
 export async function clearAllSessions() {
   const payload = await getSessionCookiePayload();
-  if (payload) {
-    await prisma.session.deleteMany({
-      where: { id: { in: payload.sessionIds } },
-    });
+  if (payload && payload.accounts.length > 0) {
+    const hashes = payload.accounts.map((a) => hashToken(a.token));
+    const rows = await prisma.session
+      .findMany({
+        where: { tokenHash: { in: hashes }, revokedAt: null },
+        select: { id: true, userId: true },
+      })
+      .catch(() => []);
+
+    if (rows.length > 0) {
+      await prisma.session
+        .updateMany({
+          where: { id: { in: rows.map((r) => r.id) } },
+          data: { revokedAt: new Date(), revokedReason: "LOGOUT_ALL" },
+        })
+        .catch(() => null);
+
+      await prisma.authEvent
+        .createMany({
+          data: rows.map((r) => ({
+            type: AuthEventType.LOGOUT,
+            userId: r.userId,
+            sessionId: r.id,
+          })),
+        })
+        .catch(() => null);
+    }
   }
+
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
-}
-/**
- * حذف چند session ID از کوکی فعلی،
- * بدون حذف sessionهای اکانت‌های دیگر.
- */
-export async function removeSessionIdsFromCookie(
-  sessionIdsToRemove: string[],
-) {
-  if (!sessionIdsToRemove.length) {
-    return;
-  }
-
-  const payload = await getSessionCookiePayload();
-
-  if (!payload) {
-    return;
-  }
-
-  const removeSet = new Set(sessionIdsToRemove);
-
-  const remainingSessionIds = payload.sessionIds.filter(
-    (id) => !removeSet.has(id),
-  );
-
-  const cookieStore = await cookies();
-
-  if (remainingSessionIds.length === 0) {
-    cookieStore.delete(COOKIE_NAME);
-    return;
-  }
-
-  const activeSessionId = remainingSessionIds.includes(
-    payload.activeSessionId,
-  )
-    ? payload.activeSessionId
-    : remainingSessionIds[0];
-
-  cookieStore.set(
-    COOKIE_NAME,
-    JSON.stringify({
-      sessionIds: remainingSessionIds,
-      activeSessionId,
-    }),
-    getCookieOptions(true),
-  );
 }

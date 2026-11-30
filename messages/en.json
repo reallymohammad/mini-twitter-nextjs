@@ -292,8 +292,27 @@
   "save": "Save changes",
   "saving": "Saving...",
   "saved": "Changes saved."
-}
-
+},
+    "Sessions": {
+      "back": "Back",
+      "title": "Active Sessions",
+      "description": "Manage connected accounts, active sessions, and recent login history",
+      "currentSession": "This Device",
+      "otherSessions": "Other Connected Devices",
+      "terminateOtherSessions": "Log out from all other sessions",
+      "terminateSession": "Terminate session",
+      "loginHistory": "Login History",
+      "connectedAccounts": "Connected Accounts (Quick Switch)",
+      "switchAccount": "Switch to this account",
+      "active": "Active",
+      "lastSeen": "Last seen: {time}",
+      "unknownDevice": "Unknown Device",
+      "noOtherSessions": "No active sessions found.",
+      "noConnectedAccounts": "No other accounts connected on this device.",
+      "removeAccount": "Remove account from this device",
+      "noHistory": "No login history found yet.",
+      "errorMessage": "Operation failed. Please refresh the page and try again."
+    }
 },
  "conversationList": {
     "emptyTitle": "Your inbox is empty",

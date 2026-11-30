@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { createSession, setSessionCookie, addAccountSession } from "@/lib/session";
 import { authRateLimit, getClientIp } from "@/lib/rateLimit";
-import { toSafeUser } from "@/lib/utils";
+import { toSafeUser } from "@/lib/auth/serialize-user";
 
 const signinSchema = z.object({
   identifier: z.string().min(1, "Username or email is required."),
@@ -61,12 +61,13 @@ export async function POST(req: Request) {
     return invalidCredentialsResponse;
   }
 
-  const session = await createSession(user.id, remember);
+  // اصلاح نام متغیر به token
+  const { session, token } = await createSession(user.id, remember);
 
   if (mode === "add") {
-    await addAccountSession(session.id, remember);
+    await addAccountSession(session.id, token, user.id, remember);
   } else {
-    await setSessionCookie(session.id, remember);
+    await setSessionCookie(session.id, token, user.id, remember);
   }
 
   return NextResponse.json(

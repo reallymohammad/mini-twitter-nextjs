@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { clearAllSessions, removeAccountSession, getSessionCookiePayload } from "@/lib/session";
+import {
+  clearAllSessions,
+  removeAccountSession,
+  getSessionCookiePayload,
+} from "@/lib/session";
 
 const signoutSchema = z.object({
-  userId: z.string().cuid().optional(),
-  sessionId: z.string().cuid().optional(), // اضافه شد
+  userId: z.string().min(1).optional(),
+  sessionId: z.string().min(1).optional(),
 });
 
 export async function POST(req: Request) {
@@ -12,30 +16,60 @@ export async function POST(req: Request) {
   const parsed = signoutSchema.safeParse(body);
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input." }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid input." },
+      { status: 400 }
+    );
   }
 
-  const { sessionId } = parsed.data;
+  const { sessionId, userId } = parsed.data;
 
   try {
-    if (sessionId) {
-      await removeAccountSession(sessionId);
-      // بعد از حذف، ببین چی موند
+    // ۱. اگر sessionId یا userId مشخص شده باشد، فقط همان اکانت خارج می‌شود
+    if (sessionId || userId) {
+      let targetSessionId = sessionId;
+
+      // اگر کلاینت فقط userId فرستاده باشد، sessionId متناظر را از کوکی پیدا می‌کنیم
+      if (!targetSessionId && userId) {
+        const currentPayload = await getSessionCookiePayload();
+        const account = currentPayload?.accounts.find((a) => a.userId === userId);
+        targetSessionId = account?.sessionId;
+      }
+
+      if (targetSessionId) {
+        await removeAccountSession(targetSessionId);
+      }
+
+      // وضعیت نشست‌های باقی‌مانده پس از حذف
       const remaining = await getSessionCookiePayload();
-      if (remaining) {
+
+      if (remaining && remaining.accounts.length > 0) {
         return NextResponse.json({
           success: true,
           switched: true,
           activeSessionId: remaining.activeSessionId,
         });
-      } else {
-        return NextResponse.json({ success: true, switched: false });
       }
-    } else {
-      await clearAllSessions();
-      return NextResponse.json({ success: true, switched: false });
+
+      return NextResponse.json({
+        success: true,
+        switched: false,
+        activeSessionId: null,
+      });
     }
-  } catch {
-    return NextResponse.json({ error: "Failed to sign out." }, { status: 500 });
+
+    // ۲. اگر هیچ پارامتری ارسال نشده باشد، خروج کامل از تمامی اکانت‌ها انجام می‌شود
+    await clearAllSessions();
+    return NextResponse.json({
+      success: true,
+      switched: false,
+      activeSessionId: null,
+    });
+  } catch (error) {
+    console.error("Signout error:", error);
+    return NextResponse.json(
+      { error: "Failed to sign out." },
+      { status: 500 }
+    );
   }
 }

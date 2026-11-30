@@ -5,13 +5,16 @@ import { getSessionCookiePayload, getActiveSessionId } from "@/lib/session";
 export async function GET() {
   const payload = await getSessionCookiePayload();
 
-  if (!payload?.sessionIds?.length) {
+  if (!payload?.accounts?.length) {
     return NextResponse.json({ sessions: [] });
   }
 
+  const sessionIds = payload.accounts.map((a) => a.sessionId);
+
   const sessions = await prisma.session.findMany({
     where: {
-      id: { in: payload.sessionIds },
+      id: { in: sessionIds },
+      revokedAt: null,
       expiresAt: { gt: new Date() },
     },
     include: {
@@ -29,15 +32,15 @@ export async function GET() {
 
   const activeSessionId = await getActiveSessionId();
 
- const result = sessions
-  .filter((s) => s.user.deletedAt === null)
-  .map((s) => ({
-    id: s.id,                        // ← sessionId → id
-    username: s.user.username,       // ← flat
-    fullName: s.user.fullName,       // ← flat
-    avatarUrl: s.user.avatarUrl,     // ← flat
-    isActive: s.id === activeSessionId,
-  }));
+  const result = sessions
+    .filter((s) => s.user.deletedAt === null)
+    .map((s) => ({
+      id: s.id,
+      username: s.user.username,
+      fullName: s.user.fullName,
+      avatarUrl: s.user.avatarUrl,
+      isActive: s.id === activeSessionId,
+    }));
 
   return NextResponse.json({ sessions: result });
 }

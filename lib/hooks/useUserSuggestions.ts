@@ -1,7 +1,6 @@
-// lib/hooks/useUserSuggestions.ts
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 
 export interface SuggestedUser {
   id: string;
@@ -13,77 +12,59 @@ export interface SuggestedUser {
 export function useUserSuggestions(query: string) {
   const [users, setUsers] = useState<SuggestedUser[]>([]);
   const [loading, setLoading] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const trimmed = query.trim();
+    const controller = new AbortController();
+
+    setUsers([]);
 
     if (!trimmed) {
-      setUsers([]);
       setLoading(false);
-      return;
+      return () => controller.abort();
     }
 
-    const timer = setTimeout(async () => {
-      // کنسل کردن درخواست قبلی
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
+    setLoading(true);
 
-      setLoading(true);
-      console.log("[useUserSuggestions] fetching:", trimmed);
-
+    const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(
+        const response = await fetch(
           `/api/search/suggestions?q=${encodeURIComponent(trimmed)}`,
-          { signal: controller.signal }
+          { signal: controller.signal },
         );
 
-        console.log("[useUserSuggestions] status:", res.status);
-
-        const text = await res.text();
-        console.log("[useUserSuggestions] raw response:", text);
-
-        if (!res.ok) {
-          console.error("[useUserSuggestions] HTTP error:", res.status, text);
-          setUsers([]);
-          return;
+        if (!response.ok) {
+          throw new Error(`Suggestions request failed: ${response.status}`);
         }
 
-        let data: unknown;
-        try {
-          data = JSON.parse(text);
-        } catch (e) {
-          console.error("[useUserSuggestions] JSON parse error:", e);
-          setUsers([]);
-          return;
-        }
+        const data: unknown = await response.json();
 
-        console.log("[useUserSuggestions] parsed data:", data);
-
-        const arr =
-          data &&
+        const result =
+          data !== null &&
           typeof data === "object" &&
           "users" in data &&
-          Array.isArray((data as { users: unknown }).users)
-            ? (data as { users: SuggestedUser[] }).users
+          Array.isArray(data.users)
+            ? (data.users as SuggestedUser[])
             : [];
 
-        console.log("[useUserSuggestions] final users array:", arr);
-        setUsers(arr);
-      } catch (err) {
-        if ((err as Error).name === "AbortError") {
-          console.log("[useUserSuggestions] aborted");
-          return;
+        if (!controller.signal.aborted) {
+          setUsers(result);
         }
-        console.error("[useUserSuggestions] fetch error:", err);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load user suggestions:", error);
         setUsers([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   return { users, loading };

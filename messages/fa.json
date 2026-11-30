@@ -302,8 +302,27 @@
   "save": "ذخیرهٔ تغییرات",
   "saving": "در حال ذخیره...",
   "saved": "تغییرات ذخیره شد."
-}
-
+},
+ "Sessions": {
+      "back": "بازگشت",
+      "title": "نشست‌های فعال",
+      "description": "مدیریت حساب‌های متصل، نشست‌های فعال و سوابق ورود به حساب کاربری",
+      "currentSession": "این دستگاه",
+      "otherSessions": "سایر دستگاه‌های متصل",
+      "terminateOtherSessions": "خروج از سایر نشست‌ها",
+      "terminateSession": "لغو نشست",
+      "loginHistory": "تاریخچه ورود",
+      "connectedAccounts": "حساب‌های متصل (سوییچ سریع)",
+      "switchAccount": "جابجایی به این حساب",
+      "active": "فعال",
+      "lastSeen": "آخرین فعالیت: {time}",
+      "unknownDevice": "دستگاه ناشناس",
+      "noOtherSessions": "نشست فعالی پیدا نشد.",
+      "noConnectedAccounts": "حساب متصل دیگری روی این دستگاه وجود ندارد.",
+      "removeAccount": "حذف حساب از این دستگاه",
+      "noHistory": "هنوز تاریخچه‌ای برای ورود ثبت نشده است.",
+      "errorMessage": "عملیات انجام نشد. صفحه را تازه‌سازی کنید و دوباره تلاش کنید."
+    }
 
 },
  "conversationList": {

@@ -1,20 +1,29 @@
-import { getCurrentUser, getSessionCookiePayload } from "@/lib/session";
 import { NextResponse } from "next/server";
+import { getCurrentUser, getActiveSessionId, rotateActiveSessionIfDue } from "@/lib/session";
+import { toSafeUser } from "@/lib/auth/serialize-user";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  // چرخش توکن در صورت فرارسیدن موعد (هر ۶ ساعت یک‌بار به صورت امن)
+  await rotateActiveSessionIfDue().catch(() => null);
+
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ user: null }, { status: 401 });
+  if (!user) {
+    return NextResponse.json({ user: null }, { status: 401 });
+  }
 
-  const sessionPayload = await getSessionCookiePayload();
+  const activeSessionId = await getActiveSessionId();
 
-  return NextResponse.json({
-    user: {
-      username: user.username,
-      fullName: user.fullName ?? user.username,
-      avatarUrl: user.avatarUrl,
+  return NextResponse.json(
+    {
+      user: toSafeUser(user),
+      sessionId: activeSessionId ?? null,
     },
-    sessionId: sessionPayload?.activeSessionId ?? null,
-  });
+    {
+      headers: {
+        "Cache-Control": "private, no-store",
+      },
+    }
+  );
 }

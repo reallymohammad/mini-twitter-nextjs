@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { createSession, setSessionCookie } from "@/lib/session";
 import { authRateLimit, getClientIp } from "@/lib/rateLimit";
-import { toSafeUser } from "@/lib/utils";
+import { toSafeUser } from "@/lib/auth/serialize-user";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 
@@ -67,8 +67,9 @@ export async function POST(req: Request) {
     data: { username, email, fullName, passwordHash },
   });
 
-  const session = await createSession(user.id, false);
-  await setSessionCookie(session.id, false);
+  // اصلاح نام متغیر به token
+  const { session, token } = await createSession(user.id, false);
+  await setSessionCookie(session.id, token, user.id, false);
 
   return NextResponse.json(
     { user: toSafeUser(user), redirectTo: `/${locale}/${user.username}` },
