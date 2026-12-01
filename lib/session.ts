@@ -141,12 +141,14 @@ async function saveSessionCookiePayload(
 /**
  * ایجاد سشن جدید در دیتابیس
  */
+
+
 export async function createSession(userId: string, remember = true) {
   const now = new Date();
   const { ip, uaHash, deviceLabel } = await getClientContext();
 
-  // geoip-lite آفلاین است؛ ممکن است برای بعضی IPها نتیجه‌ای پیدا نکند.
-const location = await getLocationFromIp(ip);
+  // دریافت موقعیت مکانی از IP
+  const location = await getLocationFromIp(ip);
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -160,8 +162,13 @@ const location = await getLocationFromIp(ip);
   const token = generateSecureToken();
   const tokenHash = hashToken(token);
 
-  const slidingDays = remember ? SLIDING_EXPIRATION_DAYS : SHORT_SESSION_DAYS;
-  const absoluteDays = remember ? ABSOLUTE_EXPIRATION_DAYS : SHORT_SESSION_DAYS;
+  const slidingDays = remember
+    ? SLIDING_EXPIRATION_DAYS
+    : SHORT_SESSION_DAYS;
+
+  const absoluteDays = remember
+    ? ABSOLUTE_EXPIRATION_DAYS
+    : SHORT_SESSION_DAYS;
 
   const session = await prisma.session.create({
     data: {
@@ -180,17 +187,38 @@ const location = await getLocationFromIp(ip);
     },
   });
 
+  // ثبت ورود موفق در AuthEvent
   await logAuthEvent({
     type: AuthEventType.LOGIN_SUCCESS,
     userId,
     sessionId: session.id,
     ip,
     uaHash,
-    meta: location ? { location } : undefined,
+    meta: {
+      location: location ?? null,
+      device: deviceLabel ?? null,
+    },
   });
+
+  // ثبت تاریخچه ورود در SessionHistory
+  // خطای ثبت تاریخچه نباید مانع ورود کاربر شود.
+  await prisma.sessionHistory
+    .create({
+      data: {
+        userId,
+        ip: ip ?? "Unknown",
+        location: location ?? null,
+        device: deviceLabel ?? null,
+      },
+    })
+    .catch((error) => {
+      console.error("Failed to create session history:", error);
+      return null;
+    });
 
   return { session, token };
 }
+
 
 /**
  * ست کردن کوکی اولیه ورود

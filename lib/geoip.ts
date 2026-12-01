@@ -63,3 +63,52 @@ export async function getLocationFromIp(
     return null;
   }
 }
+// به lib/geoip.ts اضافه شود:
+
+export interface GeoLocationDetails {
+  country: string | null;
+  city: string | null;
+  formatted: string | null;
+}
+
+export async function getGeoDetailsFromIp(
+  ip: string | null | undefined
+): Promise<GeoLocationDetails> {
+  if (!ip) {
+    return { country: null, city: null, formatted: null };
+  }
+
+  const clientIp = ip.split(",")[0].trim();
+  if (
+    clientIp === "::1" ||
+    clientIp === "127.0.0.1" ||
+    clientIp.startsWith("192.168.") ||
+    clientIp.startsWith("10.") ||
+    clientIp.startsWith("172.16.")
+  ) {
+    return { country: "Local", city: "Localhost", formatted: "Localhost" };
+  }
+
+  try {
+    const res = await fetch(
+      `http://ip-api.com/json/${clientIp}?fields=status,country,city`,
+      {
+        next: { revalidate: 86400 },
+        signal: AbortSignal.timeout(2000),
+      }
+    );
+
+    if (!res.ok) return { country: null, city: null, formatted: null };
+    const data = (await res.json()) as { status?: string; country?: string; city?: string };
+
+    if (data.status === "success") {
+      const country = data.country ?? null;
+      const city = data.city ?? null;
+      const formatted = [city, country].filter(Boolean).join(", ") || null;
+      return { country, city, formatted };
+    }
+    return { country: null, city: null, formatted: null };
+  } catch {
+    return { country: null, city: null, formatted: null };
+  }
+}

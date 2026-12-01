@@ -581,6 +581,10 @@ model SessionHistory {
   ip        String
   location  String?
   device    String?
+  country   String?
+  city      String?
+  browser   String?
+  os        String?
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
@@ -626,23 +630,28 @@ model AuthEvent {
 }
 
 model KnownDevice {
-  userId    String
-  deviceId  String // هش
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstSeen DateTime @default(now())
-  lastSeen  DateTime @default(now())
+  id                String   @id @default(cuid())
+  userId            String
+  deviceFingerprint String
+  deviceLabel       String
+  firstSeenAt       DateTime @default(now())
+  lastSeenAt        DateTime @default(now())
 
-  @@id([userId, deviceId])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceFingerprint])
 }
 
 model KnownCountry {
-  userId    String
-  country   String   @db.VarChar(2)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstSeen DateTime @default(now())
-  lastSeen  DateTime @default(now())
+  id          String   @id @default(cuid())
+  userId      String
+  countryCode String
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
 
-  @@id([userId, country])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, countryCode])
 }
 
 model UserSecuritySettings {
