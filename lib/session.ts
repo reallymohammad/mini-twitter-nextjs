@@ -1,9 +1,14 @@
 import { cookies, headers } from "next/headers";
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { parseDevice } from "@/lib/device";
 import { AuthEventType, Prisma } from "@prisma/client";
-import { getLocationFromIp } from "@/lib/geoip";
+import { getGeoDetailsFromIp } from "@/lib/geoip";
+import { parseDeviceDetails } from "@/lib/device";
+import {
+  computeDeviceFingerprint,
+  processLoginSecurity,
+} from "@/lib/auth/security";
+
 
 
 // تغییر نام به __Host-session فقط با برنامهٔ انتقال انجام شود؛ وگرنه همهٔ کاربران خارج می‌شوند.
@@ -35,9 +40,10 @@ type SessionWithUser = Prisma.SessionGetPayload<{ include: { user: true } }>;
 // HELPERS & CRYPTO
 // ==========================================
 
-export function hashToken(token: string): string {
+export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
+
 
 export function generateSecureToken(): string {
   return randomBytes(32).toString("hex");
@@ -62,17 +68,22 @@ async function getClientContext() {
   const headersList = await headers();
   const ua = headersList.get("user-agent") ?? undefined;
 
-  // فقط از هدر پروکسی مورد اعتماد خوانده می‌شود
   const trustedIpHeader = process.env.TRUSTED_CLIENT_IP_HEADER;
-  const ip = trustedIpHeader
-    ? headersList.get(trustedIpHeader)?.split(",")[0]?.trim() ?? undefined
-    : undefined;
+  const ip =
+    (trustedIpHeader
+      ? headersList.get(trustedIpHeader)?.split(",")[0]?.trim()
+      : undefined) ||
+    headersList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headersList.get("x-real-ip")?.trim() ||
+    undefined;
 
   const uaHash = ua ? createHash("sha256").update(ua).digest("hex") : undefined;
-  const deviceLabel = parseDevice(ua);
+  const deviceDetails = parseDeviceDetails(ua);
+  const deviceId = computeDeviceFingerprint(ua, deviceDetails);
 
-  return { ip, uaHash, deviceLabel };
+  return { ip, ua, uaHash, deviceDetails, deviceId };
 }
+
 
 function isValidEntry(value: unknown): value is SessionAccountEntry {
   if (!value || typeof value !== "object") return false;
@@ -145,10 +156,8 @@ async function saveSessionCookiePayload(
 
 export async function createSession(userId: string, remember = true) {
   const now = new Date();
-  const { ip, uaHash, deviceLabel } = await getClientContext();
-
-  // دریافت موقعیت مکانی از IP
-  const location = await getLocationFromIp(ip);
+  const { ip, ua, uaHash, deviceDetails, deviceId } = await getClientContext();
+  const geo = await getGeoDetailsFromIp(ip);
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -162,13 +171,8 @@ export async function createSession(userId: string, remember = true) {
   const token = generateSecureToken();
   const tokenHash = hashToken(token);
 
-  const slidingDays = remember
-    ? SLIDING_EXPIRATION_DAYS
-    : SHORT_SESSION_DAYS;
-
-  const absoluteDays = remember
-    ? ABSOLUTE_EXPIRATION_DAYS
-    : SHORT_SESSION_DAYS;
+  const slidingDays = remember ? SLIDING_EXPIRATION_DAYS : SHORT_SESSION_DAYS;
+  const absoluteDays = remember ? ABSOLUTE_EXPIRATION_DAYS : SHORT_SESSION_DAYS;
 
   const session = await prisma.session.create({
     data: {
@@ -177,8 +181,10 @@ export async function createSession(userId: string, remember = true) {
       familyId: randomBytes(16).toString("hex"),
       tokenVersion: user.tokenVersion,
       uaHash,
-      deviceLabel,
-      device: deviceLabel,
+      deviceLabel: deviceDetails.deviceLabel,
+      deviceId,
+      country: geo.countryCode,
+      device: deviceDetails.deviceLabel,
       ip,
       lastSeenAt: now,
       rotatedAt: now,
@@ -187,34 +193,54 @@ export async function createSession(userId: string, remember = true) {
     },
   });
 
-  // ثبت ورود موفق در AuthEvent
   await logAuthEvent({
     type: AuthEventType.LOGIN_SUCCESS,
     userId,
     sessionId: session.id,
     ip,
+    country: geo.countryCode,
     uaHash,
+    deviceId,
     meta: {
-      location: location ?? null,
-      device: deviceLabel ?? null,
+      location: geo.location,
+      device: deviceDetails.deviceLabel,
     },
   });
 
-  // ثبت تاریخچه ورود در SessionHistory
-  // خطای ثبت تاریخچه نباید مانع ورود کاربر شود.
   await prisma.sessionHistory
     .create({
       data: {
         userId,
+        sessionId: session.id,
         ip: ip ?? "Unknown",
-        location: location ?? null,
-        device: deviceLabel ?? null,
+        location: geo.location,
+        device: deviceDetails.deviceLabel,
+        country: geo.country,
+        city: geo.city,
+        browser: deviceDetails.browser,
+        os: deviceDetails.os,
       },
     })
     .catch((error) => {
       console.error("Failed to create session history:", error);
       return null;
     });
+
+  // اجرای بررسی امنیتی دستگاه/کشور جدید بدون مسدود کردن ورود در صورت خطا
+  await processLoginSecurity({
+    userId,
+    sessionId: session.id,
+    ip,
+    ua,
+    uaHash,
+    deviceId,
+    deviceDetails,
+    geo,
+    }).catch((error: unknown) => {
+    console.error("Failed to process login security:", error);
+    return null;
+  });
+
 
   return { session, token };
 }

@@ -1,114 +1,93 @@
-// lib/geoip.ts
+export type GeoDetails = {
+  country: string | null;     // نام کشور (مثلاً "Germany")
+  countryCode: string | null; // کد ایزوی ۲ حرفی (مثلاً "DE") مطابق VarChar(2)
+  city: string | null;
+  location: string | null;    // رشته نمایشی مثل "Berlin, Germany"
+  isLocal: boolean;
+};
 
-// یک کش ساده در حافظه تا برای یک IP درخواست تکراری ارسال نشود
-const ipCache = new Map<string, string | null>();
+const geoCache = new Map<string, { data: GeoDetails; expiresAt: number }>();
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/**
- * تبدیل IP به کشور و شهر به صورت async، بدون ارور باندلر و فایل‌های باینری
- */
-export async function getLocationFromIp(
-  ip: string | null | undefined
-): Promise<string | null> {
-  if (!ip) return null;
+function isPrivateOrLocalIp(ip: string): boolean {
+  const normalized = ip.replace(/^::ffff:/, "").trim().toLowerCase();
+  return (
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "localhost" ||
+    normalized === "unknown" ||
+    normalized.startsWith("10.") ||
+    normalized.startsWith("192.168.") ||
+    normalized.startsWith("fc") ||
+    normalized.startsWith("fd") ||
+    normalized.startsWith("fe80:") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(normalized)
+  );
+}
 
-  const clientIp = ip.split(",")[0].trim();
-
-  // کنترل لوکال‌هاست و رنج‌های خصوصی شبکه
-  if (
-    clientIp === "::1" ||
-    clientIp === "127.0.0.1" ||
-    clientIp.startsWith("192.168.") ||
-    clientIp.startsWith("10.") ||
-    clientIp.startsWith("172.16.")
-  ) {
-    return "Localhost";
+export async function getGeoDetailsFromIp(ip?: string): Promise<GeoDetails> {
+  if (!ip || isPrivateOrLocalIp(ip)) {
+    return {
+      country: null,
+      countryCode: null,
+      city: null,
+      location: ip ? "Local Network" : null,
+      isLocal: true,
+    };
   }
 
-  // بررسی کش حافظه
-  if (ipCache.has(clientIp)) {
-    return ipCache.get(clientIp) ?? null;
+  const cached = geoCache.get(ip);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
   }
 
   try {
-    // فراخوانی سرویس رایگان و سریع IP Lookup با فچ Next.js و کش طولانی‌مدت (یک روز)
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+
     const res = await fetch(
-      `http://ip-api.com/json/${clientIp}?fields=status,country,city`,
-      {
-        next: { revalidate: 86400 }, // کش کردن به مدت ۲۴ ساعت
-        signal: AbortSignal.timeout(2000), // حداکثر تاخیر ۲ ثانیه تا صفحه معطل نشود
-      }
+      `http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,country,countryCode,city`,
+      { signal: controller.signal }
     );
+    clearTimeout(timeout);
 
     if (!res.ok) {
-      ipCache.set(clientIp, null);
-      return null;
+      return { country: null, countryCode: null, city: null, location: null, isLocal: false };
     }
 
-    const data = (await res.json()) as {
+    const json = (await res.json()) as {
       status?: string;
       country?: string;
+      countryCode?: string;
       city?: string;
     };
 
-    if (data.status === "success") {
-      const parts = [data.city, data.country].filter(Boolean);
-      const result = parts.length > 0 ? parts.join(", ") : null;
-      ipCache.set(clientIp, result);
-      return result;
+    if (json.status !== "success") {
+      return { country: null, countryCode: null, city: null, location: null, isLocal: false };
     }
 
-    ipCache.set(clientIp, null);
-    return null;
+    const country = json.country?.trim() || null;
+    const rawCode = json.countryCode?.trim().toUpperCase();
+    const countryCode = rawCode && /^[A-Z]{2}$/.test(rawCode) ? rawCode : null;
+    const city = json.city?.trim() || null;
+    const location = [city, country].filter(Boolean).join(", ") || null;
+
+    const details: GeoDetails = {
+      country,
+      countryCode,
+      city,
+      location,
+      isLocal: false,
+    };
+
+    geoCache.set(ip, { data: details, expiresAt: Date.now() + CACHE_TTL_MS });
+    return details;
   } catch {
-    return null;
+    return { country: null, countryCode: null, city: null, location: null, isLocal: false };
   }
 }
-// به lib/geoip.ts اضافه شود:
 
-export interface GeoLocationDetails {
-  country: string | null;
-  city: string | null;
-  formatted: string | null;
-}
-
-export async function getGeoDetailsFromIp(
-  ip: string | null | undefined
-): Promise<GeoLocationDetails> {
-  if (!ip) {
-    return { country: null, city: null, formatted: null };
-  }
-
-  const clientIp = ip.split(",")[0].trim();
-  if (
-    clientIp === "::1" ||
-    clientIp === "127.0.0.1" ||
-    clientIp.startsWith("192.168.") ||
-    clientIp.startsWith("10.") ||
-    clientIp.startsWith("172.16.")
-  ) {
-    return { country: "Local", city: "Localhost", formatted: "Localhost" };
-  }
-
-  try {
-    const res = await fetch(
-      `http://ip-api.com/json/${clientIp}?fields=status,country,city`,
-      {
-        next: { revalidate: 86400 },
-        signal: AbortSignal.timeout(2000),
-      }
-    );
-
-    if (!res.ok) return { country: null, city: null, formatted: null };
-    const data = (await res.json()) as { status?: string; country?: string; city?: string };
-
-    if (data.status === "success") {
-      const country = data.country ?? null;
-      const city = data.city ?? null;
-      const formatted = [city, country].filter(Boolean).join(", ") || null;
-      return { country, city, formatted };
-    }
-    return { country: null, city: null, formatted: null };
-  } catch {
-    return { country: null, city: null, formatted: null };
-  }
+export async function getLocationFromIp(ip?: string): Promise<string | null> {
+  const geo = await getGeoDetailsFromIp(ip);
+  return geo.location;
 }

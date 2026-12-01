@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionCookiePayload, getActiveSessionId } from "@/lib/session";
+import {
+  getSessionCookiePayload,
+  getActiveSessionId,
+  hashToken,
+} from "@/lib/session";
+
 
 export async function GET() {
   const payload = await getSessionCookiePayload();
@@ -9,13 +14,15 @@ export async function GET() {
     return NextResponse.json({ sessions: [] });
   }
 
-  const sessionIds = payload.accounts.map((a) => a.sessionId);
+  const tokenHashes = payload.accounts.map((a) => hashToken(a.token));
+  const now = new Date();
 
   const sessions = await prisma.session.findMany({
     where: {
-      id: { in: sessionIds },
+      tokenHash: { in: tokenHashes },
       revokedAt: null,
-      expiresAt: { gt: new Date() },
+      expiresAt: { gt: now },
+      absoluteExpiresAt: { gt: now },
     },
     include: {
       user: {
@@ -25,6 +32,7 @@ export async function GET() {
           fullName: true,
           avatarUrl: true,
           deletedAt: true,
+          tokenVersion: true,
         },
       },
     },
@@ -33,7 +41,11 @@ export async function GET() {
   const activeSessionId = await getActiveSessionId();
 
   const result = sessions
-    .filter((s) => s.user.deletedAt === null)
+    .filter(
+      (s) =>
+        s.user.deletedAt === null &&
+        s.tokenVersion === s.user.tokenVersion
+    )
     .map((s) => ({
       id: s.id,
       username: s.user.username,
