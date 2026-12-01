@@ -57,6 +57,11 @@ function rateLimitUnavailable() {
 export async function POST(req: Request) {
   const ip = getClientIp(req);
 
+  // لاگ تستی برای بررسی جعل آی‌پی در ورسل
+  console.log("=========================================");
+  console.log(">>> DETECTED CLIENT IP IS:", ip);
+  console.log("=========================================");
+
   // بدون IP معتبر، محدودسازی بر اساس IP قابل اتکا نیست.
   if (!ip) {
     console.error(
