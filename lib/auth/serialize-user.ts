@@ -1,6 +1,26 @@
 import type { User } from "@prisma/client";
 
-export function toSafeUser(user: User) {
+type SafeUserInput = Pick<
+  User,
+  | "id"
+  | "username"
+  | "fullName"
+  | "email"
+  | "avatarUrl"
+  | "coverImageUrl"
+  | "bio"
+  | "location"
+  | "website"
+  | "isPrivate"
+  | "badge"
+  | "role"
+  | "postsCount"
+  | "followersCount"
+  | "followingCount"
+  | "createdAt"
+>;
+
+export function toSafeUser(user: SafeUserInput) {
   return {
     id: user.id,
     username: user.username,

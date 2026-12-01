@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
-
+import { extractTrustedIp } from "@/lib/clientIp";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
@@ -34,35 +33,11 @@ export const signupEmailRateLimit = new Ratelimit({
   prefix: "auth:signup:email",
 });
 
-/**
- * فقط هدری را می‌خواند که در زیرساخت به‌عنوان هدر معتبر IP تنظیم شده است.
- * صرف تنظیم متغیر محیطی کافی نیست: پراکسی/CDN باید هدر ارسالی کاربر را
- * حذف یا بازنویسی کند و دسترسی مستقیم به سرور برنامه محدود باشد.
- */
+
 export function getClientIp(req: Request): string | null {
-  const trustedHeader = process.env.TRUSTED_CLIENT_IP_HEADER
-    ?.trim()
-    .toLowerCase();
-
-  if (!trustedHeader) {
-    return null;
-  }
-
-  const rawValue = req.headers.get(trustedHeader);
-
-  if (!rawValue) {
-    return null;
-  }
-
-  // فقط وقتی این هدر در پراکسی بازنویسی می‌شود، اولین عضو XFF معتبر است.
-  const ip = (
-    trustedHeader === "x-forwarded-for"
-      ? rawValue.split(",")[0]
-      : rawValue
-  ).trim();
-
-  return isIP(ip) ? ip : null;
+  return extractTrustedIp(req.headers);
 }
+
 
 /** شناسهٔ حساب/ایمیل را به‌صورت متن خوانا در کلیدهای Redis ذخیره نکن. */
 export function hashRateLimitKey(value: string): string {

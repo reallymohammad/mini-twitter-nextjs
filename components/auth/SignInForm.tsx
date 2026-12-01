@@ -29,8 +29,8 @@ export default function SignInForm() {
 
   function validate() {
     const next: typeof errors = {};
-    if (!identifier.trim()) next.identifier = "Required";
-    if (!password) next.password = "Required";
+    if (!identifier.trim()) next.identifier = "GAPGPTMASKTOKENmp9ykdalfhdX0X";
+    if (!password) next.password = "GAPGPTMASKTOKENmp9ykdalfhdX1X";
     setErrors(next);
     return Object.keys(next).length === 0;
   }
@@ -38,10 +38,9 @@ export default function SignInForm() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     e.stopPropagation();
-    
+
     setServerError(null);
     if (!validate()) {
-      console.log("Validation failed:", { identifier, password });
       return;
     }
 
@@ -49,7 +48,6 @@ export default function SignInForm() {
     setErrors({});
 
     try {
-      console.log("Sending signin request...");
       const res = await fetch("/api/auth/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -63,7 +61,6 @@ export default function SignInForm() {
       });
 
       const data = await res.json();
-      console.log("Signin response:", res.status, data);
 
       if (!res.ok) {
         const msg = data.error ?? "Invalid credentials.";
@@ -89,7 +86,7 @@ export default function SignInForm() {
     <div className="w-full max-w-sm sm:max-w-md mx-auto block opacity-100">
       <div className="relative rounded-2xl sm:rounded-3xl border border-neutral-800 bg-neutral-900 p-5 sm:p-8 shadow-2xl">
         {/* Glow Background */}
-        <div className="absolute -inset-px rounded-2xl sm:rounded-3xl bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-fuchsia-500/15 blur-lg -z-10 pointer-events-none" />
+        <div className="absolute -inset-px rounded-2xl sm:rounded-3xl bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-fuchsia-500/15 blur-lg -secret-1e445438-10 pointer-events-none" />
 
         {/* Header */}
         <div className="mb-6 sm:mb-8 text-center">

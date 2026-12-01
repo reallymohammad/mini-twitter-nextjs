@@ -1,6 +1,6 @@
-
 import { cookies, headers } from "next/headers";
 import { createHash, randomBytes } from "crypto";
+import { extractTrustedIp } from "@/lib/clientIp";
 import { prisma } from "@/lib/prisma";
 import { AuthEventType, Prisma } from "@prisma/client";
 import { getGeoDetailsFromIp } from "@/lib/geoip";
@@ -65,19 +65,15 @@ function maxAgeFor(days: number) {
   return days * 86400;
 }
 
+/**
+ * استخراج IP هماهنگ با منطق Rate Limit با تکیه بر هدر مورد اعتماد و جلوگیری از جعل IP
+ */
+
+
 async function getClientContext() {
-  const headersList = await headers();
+   const headersList = await headers();
+  const ip = extractTrustedIp(headersList) ?? undefined;
   const ua = headersList.get("user-agent") ?? undefined;
-
-  const trustedIpHeader = process.env.TRUSTED_CLIENT_IP_HEADER;
-
-  const ip =
-    (trustedIpHeader
-      ? headersList.get(trustedIpHeader)?.split(",")[0]?.trim()
-      : undefined) ||
-    headersList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    headersList.get("x-real-ip")?.trim() ||
-    undefined;
 
   const uaHash = ua
     ? createHash("sha256").update(ua).digest("hex")
@@ -166,11 +162,6 @@ async function saveSessionCookiePayload(
   );
 }
 
-/**
- * حذف یک ورودی Session از کوکی چندحسابی همین دستگاه.
- *
- * این تابع فقط کوکی را تغییر می‌دهد و Session دیتابیس را revoke نمی‌کند.
- */
 async function removeSessionEntryFromCookie(
   sessionId: string,
 ): Promise<void> {
@@ -184,7 +175,6 @@ async function removeSessionEntryFromCookie(
     (entry) => entry.sessionId !== sessionId,
   );
 
-  // چنین sessionIdای اصلاً در کوکی وجود نداشت.
   if (remaining.length === payload.accounts.length) {
     return;
   }
@@ -206,12 +196,6 @@ async function removeSessionEntryFromCookie(
   });
 }
 
-/**
- * فقط ورودی نشست را از کوکی چندحسابی همین دستگاه حذف می‌کند.
- *
- * این تابع Session را در دیتابیس revoke نمی‌کند و AuthEvent نمی‌سازد.
- * فقط زمانی استفاده شود که Session قبلاً با منطق دیگری revoke شده است.
- */
 export async function removeAccountSessionFromCookie(
   sessionId: string,
 ): Promise<void> {
@@ -235,13 +219,14 @@ export async function createSession(
 
   const geo = await getGeoDetailsFromIp(ip);
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
+  // بررسی صریح عدم حذف کاربر هنگام ایجاد سشن
+  const user = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null },
     select: { tokenVersion: true },
   });
 
   if (!user) {
-    throw new Error("User not found");
+    throw new Error("User not found or account is deactivated");
   }
 
   const token = generateSecureToken();
@@ -307,7 +292,6 @@ export async function createSession(
       return null;
     });
 
-  // اجرای بررسی امنیتی دستگاه/کشور جدید بدون مسدود کردن ورود در صورت خطا
   await processLoginSecurity({
     userId,
     sessionId: session.id,
@@ -325,9 +309,6 @@ export async function createSession(
   return { session, token };
 }
 
-/**
- * ست کردن کوکی اولیه ورود
- */
 export async function setSessionCookie(
   sessionId: string,
   token: string,
@@ -347,9 +328,6 @@ export async function setSessionCookie(
   );
 }
 
-/**
- * اضافه کردن سشن جدید به لیست اکانت‌های لاگین‌شده
- */
 export async function addAccountSession(
   sessionId: string,
   token: string,
@@ -382,9 +360,6 @@ export async function getActiveSessionId(): Promise<string | null> {
   return payload?.activeSessionId ?? null;
 }
 
-/**
- * لغو کل family در صورت کشف Replay Attack
- */
 async function revokeFamily(
   familyId: string,
   userId: string,
@@ -417,7 +392,6 @@ async function handleUnknownToken(
 
   if (!consumed) return;
 
-  // اگر درخواست هم‌زمان در پنجره ۱۰ ثانیه‌ای مجاز باشد، family لغو نمی‌شود
   if (now.getTime() - consumed.consumedAt.getTime() <= RACE_WINDOW_MS) {
     return;
   }
@@ -425,9 +399,6 @@ async function handleUnknownToken(
   await revokeFamily(consumed.familyId, consumed.userId);
 }
 
-/**
- * دریافت سشن فعال جاری و اعتبارسنجی امنیتی
- */
 export async function getActiveSession(): Promise<SessionWithUser | null> {
   const payload = await getSessionCookiePayload();
 
@@ -454,7 +425,6 @@ export async function getActiveSession(): Promise<SessionWithUser | null> {
 
   if (!isSessionUsable(session, now)) return null;
 
-  // تمدید لغزان lastSeenAt هر ۱۵ دقیقه
   if (
     now.getTime() - session.lastSeenAt.getTime() >
     LAST_SEEN_UPDATE_MS
@@ -480,9 +450,6 @@ export async function getActiveSession(): Promise<SessionWithUser | null> {
   return session;
 }
 
-/**
- * چرخش توکن سشن فعال با تراکنش شرطی و ضد race-condition
- */
 export async function rotateActiveSessionIfDue(): Promise<boolean> {
   const payload = await getSessionCookiePayload();
 
@@ -571,17 +538,11 @@ export async function rotateActiveSessionIfDue(): Promise<boolean> {
   return true;
 }
 
-/**
- * دریافت کاربر فعال
- */
 export async function getCurrentUser() {
   const session = await getActiveSession();
   return session?.user ?? null;
 }
 
-/**
- * تعویض نشست فعال بین حساب‌ها
- */
 export async function switchAccount(sessionId: string) {
   const payload = await getSessionCookiePayload();
 
@@ -633,12 +594,6 @@ export async function switchAccount(sessionId: string) {
   return session;
 }
 
-/**
- * خروج واقعی از یک حساب مشخص روی همین دستگاه.
- *
- * نشست متناظر در دیتابیس revoke می‌شود، رویداد LOGOUT ثبت می‌شود
- * و ورودی آن از کوکی چندحسابی حذف می‌گردد.
- */
 export async function removeAccountSession(
   sessionId: string,
 ): Promise<void> {
@@ -672,7 +627,6 @@ export async function removeAccountSession(
     if (row) {
       const revokedAt = new Date();
 
-      // فقط نشست فعالی که هنوز revoke نشده است تغییر می‌کند.
       const result = await prisma.session
         .updateMany({
           where: {
@@ -688,7 +642,6 @@ export async function removeAccountSession(
         })
         .catch(() => ({ count: 0 }));
 
-      // فقط اگر همین فراخوانی نشست را revoke کرد، LOGOUT ثبت می‌شود.
       if (result.count === 1) {
         await logAuthEvent({
           type: AuthEventType.LOGOUT,
@@ -699,14 +652,9 @@ export async function removeAccountSession(
     }
   }
 
-  // حتی اگر نشست منقضی، حذف یا قبلاً revoke شده باشد،
-  // ورودی خراب/قدیمی آن باید از کوکی پاک شود.
   await removeSessionEntryFromCookie(sessionId);
 }
 
-/**
- * خروج کامل از تمامی اکانت‌ها
- */
 export async function clearAllSessions() {
   const payload = await getSessionCookiePayload();
 

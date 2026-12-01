@@ -19,15 +19,17 @@ import { toSafeUser } from "@/lib/auth/serialize-user";
 
 const SUPPORTED_LOCALES = ["fa", "ar", "en"] as const;
 
+// هش ساختگی برای جلوگیری از بررسی تفاوت زمانی (Timing Attack) در مقایسه پسوردها
+const DUMMY_BCRYPT_HASH =
+  "$2a$12$e80yq9X1K6eA.yJ42sR9c.n5j74jVre/r0wR8Z83b5F7X/zHwU.2e";
+
 const signinSchema = z.object({
   identifier: z
     .string()
     .trim()
     .min(1, "Username or email is required.")
     .max(254),
-  password: z
-    .string()
-    .min(1, "Password is required."),
+  password: z.string().min(1, "Password is required."),
   remember: z.boolean().optional().default(false),
   locale: z.enum(SUPPORTED_LOCALES),
   mode: z.enum(["new", "add"]).optional().default("new"),
@@ -87,19 +89,38 @@ export async function POST(req: Request) {
   const { identifier, password, remember, locale, mode } = parsed.data;
   const normalizedIdentifier = identifier.toLowerCase();
 
-  const user = await prisma.user.findFirst({
+  // بررسی وضعیت اکانت (شناسایی جهت مدیریت سهمیه Rate Limit بدون در نظر گرفتن deletedAt)
+  const matchedUser = await prisma.user.findFirst({
     where: {
       OR: [
         { username: normalizedIdentifier },
         { email: normalizedIdentifier },
       ],
     },
+    select: {
+      id: true,
+      username: true,
+      fullName: true,
+      email: true,
+      passwordHash: true,
+      avatarUrl: true,
+      coverImageUrl: true,
+      bio: true,
+      location: true,
+      website: true,
+      isPrivate: true,
+      badge: true,
+      role: true,
+      postsCount: true,
+      followersCount: true,
+      followingCount: true,
+      createdAt: true,
+      deletedAt: true,
+    },
   });
 
-  // اگر حساب وجود داشته باشد، username و email همان حساب، سهمیهٔ مشترک دارند.
-  // برای شناسه‌های ناشناس نیز کلید پایدار ولی هش‌شده می‌سازیم.
   const accountKey = hashRateLimitKey(
-    user ? `user:${user.id}` : `identifier:${normalizedIdentifier}`
+    matchedUser ? `user:${matchedUser.id}` : `identifier:${normalizedIdentifier}`
   );
 
   try {
@@ -113,7 +134,10 @@ export async function POST(req: Request) {
     return rateLimitUnavailable();
   }
 
-  if (!user?.passwordHash) {
+  // اگر اکانت وجود ندارد، گذرواژه ندارد یا Soft-deleted است
+  if (!matchedUser || !matchedUser.passwordHash || matchedUser.deletedAt !== null) {
+    // مقایسه ساختگی جهت ثابت نگه داشتن زمان پاسخ
+    await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
     return NextResponse.json(
       { error: "Invalid credentials." },
       { status: 401 }
@@ -122,7 +146,7 @@ export async function POST(req: Request) {
 
   const passwordMatches = await bcrypt.compare(
     password,
-    user.passwordHash
+    matchedUser.passwordHash
   );
 
   if (!passwordMatches) {
@@ -132,18 +156,18 @@ export async function POST(req: Request) {
     );
   }
 
-  const { session, token } = await createSession(user.id, remember);
+  const { session, token } = await createSession(matchedUser.id, remember);
 
   if (mode === "add") {
-    await addAccountSession(session.id, token, user.id, remember);
+    await addAccountSession(session.id, token, matchedUser.id, remember);
   } else {
-    await setSessionCookie(session.id, token, user.id, remember);
+    await setSessionCookie(session.id, token, matchedUser.id, remember);
   }
 
   return NextResponse.json(
     {
-      user: toSafeUser(user),
-      redirectTo: `/${locale}/${user.username}`,
+      user: toSafeUser(matchedUser),
+      redirectTo: `/${locale}/${matchedUser.username}`,
     },
     { status: 200 }
   );
