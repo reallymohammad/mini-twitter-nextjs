@@ -7,6 +7,6 @@ export function extractTrustedIp(headers: Headers): string | null {
   const raw = headers.get(name);
   if (!raw) return null;
 
-  const ip = (name === "x-forwarded-for" ? raw.split(",")[0] : raw).trim();
+  const ip = raw.split(",")[0].trim();
   return isIP(ip) ? ip : null;
 }
