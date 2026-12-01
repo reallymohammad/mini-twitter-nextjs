@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -54,87 +53,100 @@ export default async function SessionsPage({ params }: Props) {
     new Set(entries.map((entry) => hashToken(entry.token))),
   );
 
-  const [sessions, loginHistoryRecords, connectedSessions] =
-    await Promise.all([
-      prisma.session.findMany({
-        where: {
-          userId: activeSession.userId,
-          revokedAt: null,
-          tokenVersion: activeSession.user.tokenVersion,
-          expiresAt: {
-            gt: now,
-          },
-          absoluteExpiresAt: {
-            gt: now,
-          },
+  const [
+    sessions,
+    loginHistoryRecords,
+    connectedSessions,
+    securitySettings,
+  ] = await Promise.all([
+    prisma.session.findMany({
+      where: {
+        userId: activeSession.userId,
+        revokedAt: null,
+        tokenVersion: activeSession.user.tokenVersion,
+        expiresAt: {
+          gt: now,
         },
-        orderBy: {
-          lastSeenAt: "desc",
+        absoluteExpiresAt: {
+          gt: now,
         },
-        select: {
-          id: true,
-          device: true,
-          deviceLabel: true,
-          ip: true,
-          expiresAt: true,
-          createdAt: true,
-          lastSeenAt: true,
-        },
-      }),
+      },
+      orderBy: {
+        lastSeenAt: "desc",
+      },
+      select: {
+        id: true,
+        device: true,
+        deviceLabel: true,
+        ip: true,
+        expiresAt: true,
+        createdAt: true,
+        lastSeenAt: true,
+      },
+    }),
 
-      prisma.sessionHistory.findMany({
-        where: {
-          userId: activeSession.userId,
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: 20,
-        select: {
-          id: true,
-          ip: true,
-          country: true,
-          city: true,
-          device: true,
-          browser: true,
-          os: true,
-          createdAt: true,
-        },
-      }),
+    prisma.sessionHistory.findMany({
+      where: {
+        userId: activeSession.userId,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+      take: 20,
+      select: {
+        id: true,
+        ip: true,
+        country: true,
+        city: true,
+        device: true,
+        browser: true,
+        os: true,
+        createdAt: true,
+      },
+    }),
 
-      tokenHashes.length > 0
-        ? prisma.session.findMany({
-            where: {
-              tokenHash: {
-                in: tokenHashes,
-              },
-              revokedAt: null,
-              expiresAt: {
-                gt: now,
-              },
-              absoluteExpiresAt: {
-                gt: now,
-              },
-              user: {
-                deletedAt: null,
+    tokenHashes.length > 0
+      ? prisma.session.findMany({
+          where: {
+            tokenHash: {
+              in: tokenHashes,
+            },
+            revokedAt: null,
+            expiresAt: {
+              gt: now,
+            },
+            absoluteExpiresAt: {
+              gt: now,
+            },
+            user: {
+              deletedAt: null,
+            },
+          },
+          select: {
+            id: true,
+            userId: true,
+            tokenHash: true,
+            tokenVersion: true,
+            user: {
+              select: {
+                username: true,
+                fullName: true,
+                tokenVersion: true,
               },
             },
-            select: {
-              id: true,
-              userId: true,
-              tokenHash: true,
-              tokenVersion: true,
-              user: {
-                select: {
-                  username: true,
-                  fullName: true,
-                  tokenVersion: true,
-                },
-              },
-            },
-          })
-        : Promise.resolve([]),
-    ]);
+          },
+        })
+      : Promise.resolve([]),
+
+    prisma.userSecuritySettings.findUnique({
+      where: {
+        userId: activeSession.userId,
+      },
+      select: {
+        loginAlerts: true,
+      },
+    }),
+  ]);
 
   const connectedByTokenHash = new Map(
     connectedSessions.map((session) => [session.tokenHash, session]),
@@ -206,8 +218,7 @@ export default async function SessionsPage({ params }: Props) {
 
   const formattedHistory = loginHistoryRecords.map((item) => {
     const locParts = [item.city, item.country].filter(Boolean);
-    const location =
-      locParts.length > 0 ? locParts.join(", ") : null;
+    const location = locParts.length > 0 ? locParts.join(", ") : null;
 
     const devParts = [item.browser, item.os].filter(Boolean);
 
@@ -257,6 +268,7 @@ export default async function SessionsPage({ params }: Props) {
           sessions={formattedSessions}
           loginHistory={formattedHistory}
           activeSessionId={activeSession.id}
+          initialLoginAlerts={securitySettings?.loginAlerts ?? true}
         />
       </div>
     </main>

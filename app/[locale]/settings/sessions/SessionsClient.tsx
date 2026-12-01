@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import {
+  Bell,
   LoaderCircle,
   LogOut,
   Monitor,
@@ -16,6 +17,7 @@ import {
   removeAccountFromDevice,
   revokeAllOtherSessions,
   revokeSession,
+  setLoginAlerts,
 } from "./actions";
 
 type DateValue = Date | string;
@@ -51,7 +53,10 @@ interface Props {
   sessions: SessionItem[];
   loginHistory: LoginHistoryItem[];
   activeSessionId: string;
+  initialLoginAlerts: boolean;
 }
+
+const DEFAULT_HISTORY_LIMIT = 5;
 
 export default function SessionsClient({
   locale,
@@ -59,6 +64,7 @@ export default function SessionsClient({
   sessions,
   loginHistory,
   activeSessionId,
+  initialLoginAlerts,
 }: Props) {
   const router = useRouter();
   const t = useTranslations("Settings.Sessions");
@@ -66,11 +72,26 @@ export default function SessionsClient({
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [loginAlerts, setLoginAlertsState] = useState(initialLoginAlerts);
+
+  useEffect(() => {
+    setLoginAlertsState(initialLoginAlerts);
+  }, [initialLoginAlerts]);
 
   const isBusy = busyKey !== null;
+  const isSavingLoginAlerts = busyKey === "login-alerts";
+
   const hasOtherSessions = sessions.some(
     (session) => session.id !== activeSessionId,
   );
+
+  const visibleLoginHistory = showAllHistory
+    ? loginHistory
+    : loginHistory.slice(0, DEFAULT_HISTORY_LIMIT);
+
+  const hasHiddenLoginHistory =
+    loginHistory.length > DEFAULT_HISTORY_LIMIT && !showAllHistory;
 
   function formatDate(value: DateValue): string {
     return format.dateTime(new Date(value), {
@@ -92,6 +113,27 @@ export default function SessionsClient({
 
     try {
       await action();
+      router.refresh();
+    } catch {
+      setError(t("errorMessage"));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleLoginAlertsChange(): Promise<void> {
+    if (isBusy) {
+      return;
+    }
+
+    const nextValue = !loginAlerts;
+
+    setBusyKey("login-alerts");
+    setError(null);
+
+    try {
+      await setLoginAlerts(nextValue, locale);
+      setLoginAlertsState(nextValue);
       router.refresh();
     } catch {
       setError(t("errorMessage"));
@@ -195,6 +237,73 @@ export default function SessionsClient({
               })}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* تنظیمات امنیتی */}
+      <section aria-labelledby="security-settings-heading">
+        <div className="mb-3">
+          <h2
+            id="security-settings-heading"
+            className="text-base font-bold tracking-tight sm:text-lg"
+          >
+            {t("securitySettings")}
+          </h2>
+        </div>
+
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5">
+          <div className="flex items-start gap-3 sm:gap-4">
+            <div
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <Bell size={20} />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3
+                  id="login-alerts-label"
+                  className="font-semibold leading-6"
+                >
+                  {t("loginAlerts")}
+                </h3>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={loginAlerts}
+                  aria-labelledby="login-alerts-label"
+                  aria-describedby="login-alerts-description"
+                  disabled={isBusy}
+                  onClick={handleLoginAlertsChange}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    loginAlerts ? "bg-primary" : "bg-muted-foreground/40"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-5 items-center justify-center rounded-full bg-white shadow-sm transition-transform ${
+                      loginAlerts
+                        ? "translate-x-6 rtl:-translate-x-6"
+                        : "translate-x-1 rtl:-translate-x-1"
+                    }`}
+                  >
+                    {isSavingLoginAlerts && (
+                      <LoaderCircle className="size-3 animate-spin text-primary" />
+                    )}
+                  </span>
+                </button>
+              </div>
+
+              <p
+                id="login-alerts-description"
+                className="mt-1 text-sm leading-6 text-muted-foreground"
+              >
+                {t("loginAlertsDescription")}
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -345,33 +454,51 @@ export default function SessionsClient({
             {t("noHistory")}
           </p>
         ) : (
-          <div className="space-y-3">
-            {loginHistory.map((entry) => (
-              <div
-                key={entry.id}
-                className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5"
-              >
-                <p className="break-words font-semibold leading-6">
-                  {entry.device || t("unknownDevice")}
-                </p>
+          <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
+            <div
+              id="login-history-list"
+              className="divide-y divide-border/70"
+            >
+              {visibleLoginHistory.map((entry) => (
+                <div key={entry.id} className="px-4 py-4 sm:px-5">
+                  <p className="break-words font-semibold leading-6">
+                    {entry.device || t("unknownDevice")}
+                  </p>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
-                  <span className="break-words">
-                    {entry.location || "..."}
-                  </span>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
+                    <span className="break-words">
+                      {entry.location || "..."}
+                    </span>
 
-                  <span aria-hidden="true">·</span>
+                    <span aria-hidden="true">·</span>
 
-                  <span className="break-all [overflow-wrap:anywhere]">
-                    {entry.ip || "IP..."}
-                  </span>
+                    <span className="break-all [overflow-wrap:anywhere]">
+                      {entry.ip || "IP..."}
+                    </span>
 
-                  <span aria-hidden="true">·</span>
+                    <span aria-hidden="true">·</span>
 
-                  <span>{formatDate(entry.createdAt)}</span>
+                    <span>{formatDate(entry.createdAt)}</span>
+                  </div>
                 </div>
+              ))}
+            </div>
+
+            {hasHiddenLoginHistory && (
+              <div className="border-t border-border/70 px-4 py-2 sm:px-5">
+                <button
+                  type="button"
+                  aria-expanded={showAllHistory}
+                  aria-controls="login-history-list"
+                  onClick={() => setShowAllHistory(true)}
+                  className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  {t("showAllHistory", {
+                    count: loginHistory.length,
+                  })}
+                </button>
               </div>
-            ))}
+            )}
           </div>
         )}
       </section>

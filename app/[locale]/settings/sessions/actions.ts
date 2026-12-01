@@ -1,12 +1,15 @@
 "use server";
 
+import { AuthEventType, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+
 import { prisma } from "@/lib/prisma";
 import {
   getActiveSession,
   getSessionCookiePayload,
   hashToken,
   removeAccountSession,
+  removeAccountSessionFromCookie,
 } from "@/lib/session";
 
 const SUPPORTED_LOCALES = new Set(["fa", "ar", "en"]);
@@ -18,7 +21,7 @@ function assertValidLocale(locale: string): void {
 }
 
 function assertValidId(id: string): void {
-  if (!id || typeof id !== "string") {
+  if (typeof id !== "string" || id.trim().length === 0) {
     throw new Error("INVALID_ID");
   }
 }
@@ -35,6 +38,54 @@ async function requireActiveSession() {
 
 function revalidateSessionsPage(locale: string): void {
   revalidatePath(`/${locale}/settings/sessions`);
+}
+
+/**
+ * ثبت AuthEvent نباید عملیات revoke را خراب کند.
+ * در عین حال خطا در لاگ سرور ثبت می‌شود تا قابل‌ردیابی باشد.
+ */
+async function logAuthEvent(
+  data: Prisma.AuthEventUncheckedCreateInput,
+): Promise<void> {
+  try {
+    await prisma.authEvent.create({ data });
+  } catch (error) {
+    console.error("Failed to create session AuthEvent:", error);
+  }
+}
+
+/**
+ * فعلاً فقط ترجیح کاربر را در دیتابیس ذخیره می‌کند.
+ * ارسال هشدار ایمیلی در این اکشن انجام نمی‌شود.
+ */
+export async function setLoginAlerts(
+  enabled: boolean,
+  locale: string,
+): Promise<{ success: true }> {
+  assertValidLocale(locale);
+
+  if (typeof enabled !== "boolean") {
+    throw new Error("INVALID_LOGIN_ALERTS_VALUE");
+  }
+
+  const activeSession = await requireActiveSession();
+
+  await prisma.userSecuritySettings.upsert({
+    where: {
+      userId: activeSession.userId,
+    },
+    create: {
+      userId: activeSession.userId,
+      loginAlerts: enabled,
+    },
+    update: {
+      loginAlerts: enabled,
+    },
+  });
+
+  revalidateSessionsPage(locale);
+
+  return { success: true };
 }
 
 export async function revokeSession(
@@ -58,6 +109,7 @@ export async function revokeSession(
     },
     select: {
       id: true,
+      userId: true,
       tokenHash: true,
     },
   });
@@ -66,6 +118,8 @@ export async function revokeSession(
     throw new Error("SESSION_NOT_FOUND");
   }
 
+  const revokedAt = new Date();
+
   const result = await prisma.session.updateMany({
     where: {
       id: target.id,
@@ -73,7 +127,7 @@ export async function revokeSession(
       revokedAt: null,
     },
     data: {
-      revokedAt: new Date(),
+      revokedAt,
       revokedReason: "USER_REVOKED",
     },
   });
@@ -83,18 +137,29 @@ export async function revokeSession(
     throw new Error("SESSION_NOT_FOUND");
   }
 
+  await logAuthEvent({
+    type: AuthEventType.SESSION_REVOKED,
+    userId: activeSession.userId,
+    sessionId: target.id,
+    meta: {
+      reason: "user_revoked",
+      revokedAt: revokedAt.toISOString(),
+      actorSessionId: activeSession.id,
+    },
+  });
+
   const payload = await getSessionCookiePayload();
 
   const localEntry = payload?.accounts.find(
     (entry) =>
       entry.sessionId === target.id &&
-      entry.userId === activeSession.userId &&
-      typeof entry.token === "string" &&
+      entry.userId === target.userId &&
       hashToken(entry.token) === target.tokenHash,
   );
 
   if (localEntry) {
-    await removeAccountSession(localEntry.sessionId);
+    // Session قبلاً در همین اکشن revoke شده است؛ فقط کوکی پاک می‌شود.
+    await removeAccountSessionFromCookie(localEntry.sessionId);
   }
 
   revalidateSessionsPage(locale);
@@ -114,29 +179,33 @@ export async function revokeAllOtherSessions(
     (entry) =>
       entry.userId === activeSession.userId &&
       entry.sessionId !== activeSession.id &&
-      typeof entry.token === "string",
+      typeof entry.token === "string" &&
+      entry.token.length > 0,
   );
 
-  const localSessions = entries.length
-    ? await prisma.session.findMany({
-        where: {
-          userId: activeSession.userId,
-          id: {
-            in: entries.map((entry) => entry.sessionId),
+  const localSessions =
+    entries.length > 0
+      ? await prisma.session.findMany({
+          where: {
+            userId: activeSession.userId,
+            id: {
+              in: entries.map((entry) => entry.sessionId),
+            },
           },
-        },
-        select: {
-          id: true,
-          tokenHash: true,
-        },
-      })
-    : [];
+          select: {
+            id: true,
+            tokenHash: true,
+          },
+        })
+      : [];
 
   const tokenHashBySessionId = new Map(
     localSessions.map((session) => [session.id, session.tokenHash]),
   );
 
-  await prisma.session.updateMany({
+  const revokedAt = new Date();
+
+  const result = await prisma.session.updateMany({
     where: {
       userId: activeSession.userId,
       id: {
@@ -145,16 +214,31 @@ export async function revokeAllOtherSessions(
       revokedAt: null,
     },
     data: {
-      revokedAt: new Date(),
+      revokedAt,
       revokedReason: "USER_REVOKED_OTHER_SESSIONS",
+    },
+  });
+
+  await logAuthEvent({
+    type: AuthEventType.SESSIONS_REVOKED_ALL,
+    userId: activeSession.userId,
+    sessionId: activeSession.id,
+    meta: {
+      reason: "user_revoked_other_sessions",
+      revokedCount: result.count,
+      revokedAt: revokedAt.toISOString(),
     },
   });
 
   for (const entry of entries) {
     const expectedTokenHash = tokenHashBySessionId.get(entry.sessionId);
 
-    if (expectedTokenHash && expectedTokenHash === hashToken(entry.token)) {
-      await removeAccountSession(entry.sessionId);
+    if (
+      expectedTokenHash !== undefined &&
+      expectedTokenHash === hashToken(entry.token)
+    ) {
+      // Session قبلاً با updateMany لغو شده است؛ فقط ورودی کوکی پاک می‌شود.
+      await removeAccountSessionFromCookie(entry.sessionId);
     }
   }
 
@@ -165,8 +249,10 @@ export async function revokeAllOtherSessions(
 
 /**
  * accountUserId شناسه User است، نه شناسه Session.
- * این عملیات فقط حساب را از کوکی همین دستگاه حذف می‌کند و نشست‌های
- * آن حساب را روی دستگاه‌های دیگر لغو نمی‌کند.
+ *
+ * این عملیات نشست‌های تأییدشدهٔ همین حساب را در کوکی همین دستگاه
+ * Logout و revoke می‌کند، ولی نشست‌های آن حساب را روی دستگاه‌های
+ * دیگر تغییر نمی‌دهد.
  */
 export async function removeAccountFromDevice(
   accountUserId: string,
@@ -186,10 +272,11 @@ export async function removeAccountFromDevice(
   const entries = (payload?.accounts ?? []).filter(
     (entry) =>
       entry.userId === accountUserId &&
-      typeof entry.token === "string",
+      typeof entry.token === "string" &&
+      entry.token.length > 0,
   );
 
-  if (!entries.length) {
+  if (entries.length === 0) {
     throw new Error("ACCOUNT_SESSION_NOT_FOUND");
   }
 
@@ -219,11 +306,12 @@ export async function removeAccountFromDevice(
     );
   });
 
-  if (!verifiedEntries.length) {
+  if (verifiedEntries.length === 0) {
     throw new Error("ACCOUNT_SESSION_NOT_FOUND");
   }
 
   for (const entry of verifiedEntries) {
+    // این عملیات Logout واقعی است، بنابراین LOGOUT باید ثبت شود.
     await removeAccountSession(entry.sessionId);
   }
 
