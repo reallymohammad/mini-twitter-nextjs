@@ -1,6 +1,6 @@
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
+  previewFeatures = ["postgresqlExtensions", "partialIndexes"]
 }
 
 datasource db {
@@ -74,13 +74,21 @@ enum FollowStatus {
   ACCEPTED
 }
 
+enum AccountSlot {
+  SLOT_1
+  SLOT_2
+  SLOT_3
+  SLOT_4
+  SLOT_5
+}
+
 enum SearchEntryType {
   QUERY
   USER
   HASHTAG
 }
 
-// [AUTH] رویدادهای امنیتی. مقادیر باید با لیست نهایی طراحی تطبیق داده شود
+// [AUTH] رویدادهای امنیتی
 enum AuthEventType {
   LOGIN_SUCCESS
   LOGIN_FAILED
@@ -95,6 +103,12 @@ enum AuthEventType {
   RATE_LIMITED
   SUSPICIOUS_BLOCKED
   ACCOUNT_LOCKED
+  INSTALLATION_CREATED
+  INSTALLATION_REVOKED
+  ACCOUNT_ADDED
+  ACCOUNT_REMOVED
+  SESSION_REPLACED
+  INSTALLATION_CONFLICT
 }
 
 // ==========================================
@@ -102,17 +116,17 @@ enum AuthEventType {
 // ==========================================
 
 model User {
-  id           String    @id @default(cuid())
-  username     String    @unique
-  fullName     String
-  email        String?   @unique
-  passwordHash String?
-  sessions     Session[]
+  id             String          @id @default(cuid())
+  username       String          @unique
+  fullName       String
+  email          String?         @unique
+  passwordHash   String?
+  sessions       Session[]
+  deviceAccounts DeviceAccount[]
 
   // [AUTH] امنیت حساب
   tokenVersion      Int       @default(0)
   passwordChangedAt DateTime?
-  lockedUntil       DateTime? // قفل موقت، نه دائمی
 
   authEvents       AuthEvent[]
   knownDevices     KnownDevice[]
@@ -141,7 +155,7 @@ model User {
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
-  deletedAt DateTime? // Soft delete
+  deletedAt DateTime?
 
   // Profile settings
   settings UserSettings?
@@ -163,8 +177,6 @@ model User {
   triggeredNotifications Notification[] @relation("NotificationActor")
 
   // Follow system
-  // following: افرادی که این کاربر دنبال می‌کند
-  // followers: افرادی که این کاربر او را دنبال می‌کنند
   following Follow[] @relation("FollowerRelation")
   followers Follow[] @relation("FollowingRelation")
 
@@ -239,7 +251,7 @@ model Post {
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
-  deletedAt DateTime? // soft delete
+  deletedAt DateTime?
 
   likes         Like[]
   reposts       Repost[]
@@ -261,13 +273,12 @@ model Post {
 }
 
 model SearchHistory {
-  id     String          @id @default(cuid())
-  userId String
-  type   SearchEntryType @default(QUERY)
-
-  query     String? // برای QUERY و HASHTAG
-  targetId  String? // برای USER → User.id
-  createdAt DateTime @default(now())
+  id        String          @id @default(cuid())
+  userId    String
+  type      SearchEntryType @default(QUERY)
+  query     String?
+  targetId  String?
+  createdAt DateTime        @default(now())
 
   user   User  @relation("SearchHistoryOwner", fields: [userId], references: [id], onDelete: Cascade)
   target User? @relation("SearchHistoryTarget", fields: [targetId], references: [id], onDelete: Cascade)
@@ -288,11 +299,8 @@ model PinnedPost {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
-  // یک کاربر نمی‌تواند یک پست را دوبار پین کند
   @@id([userId, postId])
-  // هر جایگاه ترتیب برای یک کاربر یکتا است
   @@unique([userId, order])
-  // واکشی پست‌های پین‌شده‌ی پروفایل به ترتیب
   @@index([userId, order])
 }
 
@@ -335,7 +343,7 @@ model Mute {
 }
 
 // ==========================================
-// ENGAGEMENT DETAILS (Like, Repost, Bookmark)
+// ENGAGEMENT DETAILS
 // ==========================================
 
 model Like {
@@ -376,7 +384,7 @@ model Bookmark {
 }
 
 // ==========================================
-// SEARCH & TRENDS (Mentions, Hashtags)
+// SEARCH & TRENDS
 // ==========================================
 
 model Mention {
@@ -413,7 +421,7 @@ model PostHashtag {
 }
 
 // ==========================================
-// DIRECT MESSAGES (DMs)
+// DIRECT MESSAGES
 // ==========================================
 
 model Conversation {
@@ -449,7 +457,7 @@ model Message {
   createdAt      DateTime  @default(now())
   deletedAt      DateTime?
 
-  // Reply (دقیقاً در یک خط)
+  // Reply
   replyToId String?
   replyTo   Message?  @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies   Message[] @relation("MessageReplies")
@@ -531,7 +539,7 @@ model Appeal {
 }
 
 // ==========================================
-// AUTH & SESSIONS (final state after M1–M6)
+// AUTH & SESSIONS
 // ==========================================
 
 model Session {
@@ -539,23 +547,26 @@ model Session {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  tokenHash    String @unique // SHA-256 توکن؛ بدون default
+  deviceAccountId String?
+  deviceAccount   DeviceAccount? @relation(fields: [deviceAccountId], references: [id], onDelete: SetNull)
+
+  tokenHash    String @unique
   familyId     String
-  tokenVersion Int // snapshot از User.tokenVersion؛ بدون default
+  tokenVersion Int
 
   uaHash      String?
   deviceLabel String?
-  deviceId    String? // هش؛ هرگز برای احراز هویت
+  deviceId    String?
   country     String? @db.VarChar(2)
 
-  /// @deprecated فقط برای دوره‌ی انتقال؛ جایگزین: deviceLabel
+  /// @deprecated فقط برای دوره انتقال
   device String?
   ip     String?
 
   lastSeenAt        DateTime  @default(now())
   rotatedAt         DateTime  @default(now())
   expiresAt         DateTime
-  absoluteExpiresAt DateTime // CHECK در DB: expiresAt <= absoluteExpiresAt
+  absoluteExpiresAt DateTime
   revokedAt         DateTime?
   revokedReason     String?
 
@@ -565,18 +576,22 @@ model Session {
   history        SessionHistory[]
   authEvents     AuthEvent[]
   consumedTokens ConsumedToken[]
+  remember       Boolean          @default(false)
 
+  @@unique([deviceAccountId], where: { revokedAt: null }, map: "Session_one_unrevoked_per_device_account")
   @@index([userId])
   @@index([expiresAt])
   @@index([familyId])
   @@index([userId, revokedAt, expiresAt])
+  @@index([deviceAccountId])
 }
 
 model SessionHistory {
-  id        String   @id @default(cuid())
-  userId    String
-  sessionId String?
-  session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  id             String   @id @default(cuid())
+  userId         String
+  sessionId      String?
+  session        Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  installationId String?
 
   ip        String
   location  String?
@@ -589,6 +604,7 @@ model SessionHistory {
 
   @@index([userId, createdAt])
   @@index([sessionId])
+  @@index([createdAt])
 }
 
 model ConsumedToken {
@@ -596,11 +612,11 @@ model ConsumedToken {
   tokenHash String   @unique
   sessionId String?
   session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  userId    String // بدون FK: شواهد replay بعد از حذف کاربر/نشست باقی بماند
+  userId    String
   familyId  String
 
   consumedAt DateTime @default(now())
-  expiresAt  DateTime // absoluteExpiresAt + RETENTION_MARGIN
+  expiresAt  DateTime
 
   @@index([expiresAt])
   @@index([familyId])
@@ -616,17 +632,20 @@ model AuthEvent {
   sessionId String?
   session   Session?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
+  installationId String?
+
   ip       String?
   country  String? @db.VarChar(2)
   uaHash   String?
-  deviceId String? // هش
-  meta     Json? // فقط کلیدهای allowlist؛ هرگز secret
+  deviceId String?
+  meta     Json?
 
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
   @@index([type, createdAt])
   @@index([createdAt])
+  @@index([sessionId])
 }
 
 model KnownDevice {
@@ -662,6 +681,39 @@ model UserSecuritySettings {
 }
 
 // ==========================================
+// CLIENT INSTALLATIONS & MULTI-ACCOUNT
+// ==========================================
+
+model ClientInstallation {
+  id            String    @id @default(cuid())
+  proofHash     String    @unique
+  lastSeenAt    DateTime  @default(now())
+  revokedAt     DateTime?
+  revokedReason String?
+  createdAt     DateTime  @default(now())
+
+  deviceAccounts DeviceAccount[]
+}
+
+model DeviceAccount {
+  id             String      @id @default(cuid())
+  installationId String
+  userId         String
+  slot           AccountSlot
+  createdAt      DateTime    @default(now())
+
+  installation ClientInstallation @relation(fields: [installationId], references: [id], onDelete: Restrict)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  sessions Session[]
+
+  @@unique([installationId, slot])
+  @@unique([installationId, userId])
+  @@index([userId])
+}
+
+// ==========================================
 // NOTIFICATIONS
 // ==========================================
 
@@ -670,7 +722,6 @@ model Notification {
   type   NotificationType
   isRead Boolean          @default(false)
 
-  // ستون جدید برای سافت دلیت:
   deletedAt DateTime?
 
   recipientId String
@@ -690,10 +741,9 @@ model Notification {
 
   createdAt DateTime @default(now())
 
-  // ایندکس‌ها را آپدیت می‌کنیم تا کوئری‌های فید سریع باشند:
   @@index([recipientId, deletedAt, createdAt(sort: Desc)])
   @@index([recipientId, isRead])
-  @@index([actorId, postId, type]) // برای جستجوی سریع در لایک/آنلایک
+  @@index([actorId, postId, type])
 }
 
 model MessageDeletion {

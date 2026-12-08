@@ -52,7 +52,16 @@
     "loadError": "Failed to load accounts.",
     "switchError": "Failed to switch account.",
     "addAccount": "Add an existing account",
-    "logoutUser": "Log out @{username}"
+    "logoutUser": "Log out @{username}",
+    "logoutError": "Failed to sign out. Please try again.",
+    "logoutSessionMissing": "Your active session could not be found. Please refresh the page."
+  },
+  "logoutDialog": {
+    "title": "Log out?",
+    "description": "Are you sure you want to log out of @{username}?",
+    "yes": "Yes, log out",
+    "no": "No, stay",
+    "processing": "Logging out..."
   },
   "compose": {
     "placeholder": "What's happening?",
@@ -131,8 +140,20 @@
       "haveAccount": "Already have an account?",
       "login": "Sign in",
       "submitting": "Creating account..."
-    }
+    },
+     "prompt": {
+  "title": "Log in or sign up to continue",
+  "description": "Join Y to see followers and following lists.",
+  "signUp": "Sign up",
+  "signIn": "Log in",
+  "close": "Close"
+}
+
+  
+   
   },
+
+  
   "Post": {
   "postUnavailable": "This post is unavailable or was deleted by the author.",
   "blockedByYou": "You blocked this account.",
@@ -178,6 +199,7 @@
     "copyLink": "Copy profile link",
     "blockError": "Could not change block status.",
     "muteError": "Could not change mute status."
+    
   },
   "badges": {
   "trigger": "Verification badge information",

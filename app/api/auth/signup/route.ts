@@ -1,10 +1,22 @@
+//app\api\auth\signup\route.ts
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { createSession, setSessionCookie } from "@/lib/session";
+import {
+  activateSlotCredentials,
+  assignDeviceAccountSlot,
+  clearAllInstallationCookies,
+  createInstallation,
+  createSession,
+  FamilyRevocationLockError,
+  listInstallationAccounts,
+  resolveActiveSession,
+  SessionInfrastructureError,
+  setInstallationProof,
+} from "@/lib/session";
 import {
   getClientIp,
   getRetryAfterSeconds,
@@ -17,31 +29,29 @@ import { toSafeUser } from "@/lib/auth/serialize-user";
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 const SUPPORTED_LOCALES = ["fa", "ar", "en"] as const;
 
-const signupSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(
-      USERNAME_REGEX,
-      "Username must be 3-20 characters (letters, numbers, underscore only)."
-    ),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email("Invalid email address."),
-  fullName: z
-    .string()
-    .trim()
-    .min(1, "Full name is required.")
-    .max(50),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters.")
-    .max(72, "Password must be at most 72 characters."),
-  locale: z.enum(SUPPORTED_LOCALES),
-});
+const signupSchema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        USERNAME_REGEX,
+        "Username must be 3-20 characters (letters, numbers, underscore only).",
+      ),
+    email: z.string().trim().toLowerCase().email("Invalid email address."),
+    fullName: z.string().trim().min(1, "Full name is required.").max(50),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(72, "Password must be at most 72 characters."),
+    confirmPassword: z.string(),
+    locale: z.enum(SUPPORTED_LOCALES),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
 
 function tooManyAttempts(reset: number) {
   const retryAfter = getRetryAfterSeconds(reset);
@@ -51,14 +61,53 @@ function tooManyAttempts(reset: number) {
     {
       status: 429,
       headers: { "Retry-After": String(retryAfter) },
-    }
+    },
   );
 }
 
 function rateLimitUnavailable() {
   return NextResponse.json(
-    { error: "Registration is temporarily unavailable. Try again later." },
-    { status: 503 }
+    {
+      error: "Registration is temporarily unavailable. Try again later.",
+    },
+    { status: 503 },
+  );
+}
+
+function sessionErrorResponse(error: unknown) {
+  if (error instanceof FamilyRevocationLockError) {
+    console.error("Signup family lock error:", error);
+
+    return NextResponse.json(
+      { error: "Registration is temporarily unavailable. Try again." },
+      {
+        status: 503,
+        headers: { "Retry-After": "2" },
+      },
+    );
+  }
+
+  if (error instanceof SessionInfrastructureError) {
+    console.error("Signup session infrastructure error:", error);
+
+    if (error.code === "ACCOUNT_LIMIT_REACHED") {
+      return NextResponse.json(
+        { error: "This device has reached its account limit." },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json(
+      { error: "Unable to create a session right now." },
+      { status: 503 },
+    );
+  }
+
+  console.error("Signup session creation failed:", error);
+
+  return NextResponse.json(
+    { error: "Registration failed. Please try again." },
+    { status: 500 },
   );
 }
 
@@ -67,7 +116,7 @@ export async function POST(req: Request) {
 
   if (!ip) {
     console.error(
-      "Signup rejected: trusted client IP header is missing or invalid."
+      "Signup rejected: trusted client IP header is missing or invalid.",
     );
     return rateLimitUnavailable();
   }
@@ -89,15 +138,21 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid input." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
-  const { username, email, fullName, password, locale } = parsed.data;
+  const {
+    username,
+    email,
+    fullName,
+    password,
+    locale,
+  } = parsed.data;
 
   try {
     const emailResult = await signupEmailRateLimit.limit(
-      hashRateLimitKey(email)
+      hashRateLimitKey(email),
     );
 
     if (!emailResult.success) {
@@ -108,51 +163,161 @@ export async function POST(req: Request) {
     return rateLimitUnavailable();
   }
 
-  const existingUser = await prisma.user.findFirst({
-    where: { OR: [{ username }, { email }] },
-  });
+  // Resolve the current Installation before creating the User.
+  // This also lets us reject a full device before creating an
+  // account that cannot be attached to it.
+  let existingInstallationId: string | null = null;
 
-  if (existingUser) {
-    const field = existingUser.username === username ? "Username" : "Email";
+  try {
+    const auth = await resolveActiveSession();
+
+    if (auth.status === "INSTALLATION_CONFLICT") {
+      return NextResponse.json(
+        { error: "Installation conflict. Please sign in again." },
+        { status: 409 },
+      );
+    }
+
+    if (auth.status === "ROTATION_IN_PROGRESS") {
+      return NextResponse.json(
+        { error: "Session is being updated. Try again." },
+        {
+          status: 503,
+          headers: { "Retry-After": "1" },
+        },
+      );
+    }
+
+    if (auth.status === "AUTHENTICATED") {
+      existingInstallationId = auth.session.installationId;
+
+      const accounts = await listInstallationAccounts(
+        existingInstallationId,
+      );
+
+      if (accounts.length >= 5) {
+        return NextResponse.json(
+          { error: "This device has reached its account limit." },
+          { status: 409 },
+        );
+      }
+    }
+  } catch (error) {
+    if (
+      error instanceof FamilyRevocationLockError ||
+      error instanceof SessionInfrastructureError
+    ) {
+      console.error("Signup active session resolution failed:", error);
+
+      return NextResponse.json(
+        { error: "Registration is temporarily unavailable." },
+        {
+          status: 503,
+          headers: { "Retry-After": "2" },
+        },
+      );
+    }
+
+    console.error("Signup active session resolution failed:", error);
 
     return NextResponse.json(
-      { error: `${field} already exists.` },
-      { status: 409 }
+      { error: "Registration is temporarily unavailable." },
+      { status: 503 },
     );
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
 
+  const existingUser = await prisma.user.findFirst({
+    where: {
+      OR: [{ username }, { email }],
+    },
+    select: { id: true },
+  });
+
+  if (existingUser) {
+    return NextResponse.json(
+      { error: "Username or email is already taken." },
+      { status: 409 },
+    );
+  }
+
   let user;
 
   try {
     user = await prisma.user.create({
-      data: { username, email, fullName, passwordHash },
+      data: {
+        username,
+        email,
+        fullName,
+        passwordHash,
+      },
     });
   } catch (error) {
-    // بررسی قبلی به‌تنهایی جلوی ثبت‌نام هم‌زمان با username/email یکسان
-    // را نمی‌گیرد؛ محدودیت یکتایی دیتابیس باید منبع نهایی حقیقت باشد.
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
       return NextResponse.json(
-        { error: "Username or email already exists." },
-        { status: 409 }
+        { error: "Username or email is already taken." },
+        { status: 409 },
       );
     }
 
     throw error;
   }
 
-  const { session, token } = await createSession(user.id, false);
-  await setSessionCookie(session.id, token, user.id, false);
+  try {
+    let installationId = existingInstallationId;
+    let installationProof: string | null = null;
 
-  return NextResponse.json(
-    {
-      user: toSafeUser(user),
-      redirectTo: `/${locale}/${user.username}`,
+    if (!installationId) {
+      await clearAllInstallationCookies();
+
+      const createdInstallation = await createInstallation();
+
+      installationId = createdInstallation.installation.id;
+      installationProof = createdInstallation.proof;
+    }
+
+    const { deviceAccount } = await assignDeviceAccountSlot(
+      installationId,
+      user.id,
+    );
+
+    const { session, token } = await createSession({
+      userId: user.id,
+      installationId,
+      deviceAccountId: deviceAccount.id,
+      remember: false,
+    });
+
+    if (installationProof) {
+      await setInstallationProof(installationProof);
+    }
+
+    await activateSlotCredentials(
+      deviceAccount.slot,
+      token,
+      {
+        remember: false,
+        absoluteExpiresAt: session.absoluteExpiresAt,
+      },
+    );
+
+    return NextResponse.json(
+  {
+    user: toSafeUser(user),
+    redirectTo: `/${locale}/a/${deviceAccount.id}/profile/${user.username}`,
+  },
+  {
+    status: 201,
+    headers: {
+      "Cache-Control": "private, no-store",
     },
-    { status: 201 }
-  );
+  },
+);
+  } catch (error) {
+    return sessionErrorResponse(error);
+  }
 }

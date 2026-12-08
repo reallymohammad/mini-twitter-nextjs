@@ -1,4 +1,4 @@
-// components/UserMenu.tsx
+// components\layout\UserMenu.tsx
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -6,13 +6,15 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { createPortal } from "react-dom";
-
+import LogoutConfirmDialog from "./LogoutConfirmDialog";
 
 type SessionUser = {
   id: string;
+  userId: string;
   username: string;
   fullName: string;
   avatarUrl: string | null;
+  slot: string;
   isActive: boolean;
 };
 
@@ -26,6 +28,7 @@ interface UserMenuProps {
   initialUser: InitialUser;
   activeSessionId: string | null;
 }
+
 
 function CheckIcon() {
   return (
@@ -83,6 +86,11 @@ export default function UserMenu({ initialUser, activeSessionId }: UserMenuProps
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+const [signoutLoading, setSignoutLoading] = useState(false);
+const [signoutError, setSignoutError] = useState<string | null>(null);
+const [switchingSessionId, setSwitchingSessionId] = useState<string | null>(null);
+const sessionsRequestRef = useRef<AbortController | null>(null);
 
   const [triggerUser, setTriggerUser] = useState<{
     username: string;
@@ -107,7 +115,9 @@ export default function UserMenu({ initialUser, activeSessionId }: UserMenuProps
   const locale = useLocale();
   const t = useTranslations("userMenu");
 
-  const otherUsers = sessions.filter((s) => !s.isActive);
+  const otherUsers = sessions.filter(
+  (session) => session.id !== activeSessionId,
+);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -116,24 +126,25 @@ export default function UserMenu({ initialUser, activeSessionId }: UserMenuProps
   }, []);
 
   useEffect(() => {
+  return () => {
+    sessionsRequestRef.current?.abort();
+  };
+}, []);
+
+ useEffect(() => {
   setTriggerUser({
     username: initialUser.username,
     fullName: initialUser.fullName,
     avatarUrl: initialUser.avatarUrl ?? null,
   });
-}, [initialUser]);
+}, [
+  initialUser.username,
+  initialUser.fullName,
+  initialUser.avatarUrl,
+]);
 
 
-  useEffect(() => {
-    const active = sessions.find((s) => s.isActive);
-    if (active?.username && active?.fullName) {
-      setTriggerUser({
-        username: active.username,
-        fullName: active.fullName,
-        avatarUrl: active.avatarUrl,
-      });
-    }
-  }, [sessions]);
+  
 
   // محاسبه موقعیت دکمه‌ی trigger برای قرار دادن دراپ‌داون پورتال‌شده
   useEffect(() => {
@@ -186,80 +197,177 @@ export default function UserMenu({ initialUser, activeSessionId }: UserMenuProps
     };
   }, [open, close]);
 
-  async function fetchSessions() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/auth/sessions");
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setSessions(data.sessions ?? []);
-    } catch {
-      setError(t("loadError"));
-    } finally {
-      setLoading(false);
-    }
-  }
+async function fetchSessions() {
+  sessionsRequestRef.current?.abort();
 
-  function handleOpen() {
-    const next = !open;
-    setOpen(next);
-    if (next && sessions.length === 0) {
-      fetchSessions();
-    }
-  }
+  const controller = new AbortController();
+  sessionsRequestRef.current = controller;
 
-async function handleSwitch(sessionId: string) {
+  setLoading(true);
+  setError(null);
+
   try {
-    const res = await fetch("/api/auth/switch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
+    const res = await fetch("/api/auth/sessions", {
+      cache: "no-store",
+      signal: controller.signal,
     });
-    if (!res.ok) throw new Error();
 
-    const targetUser = sessions.find((s) => s.id === sessionId);
-
-    close();
-    setSessions([]);
-
-    // hard navigation: کش کلاینت (RSC cache, router cache) کامل باطل می‌شود
-    // و سرور با کوکی سشن جدید صفحه را از صفر می‌سازد
-    window.location.assign(
-      targetUser?.username ? `/${locale}/${targetUser.username}` : `/${locale}`
-    );
-  } catch {
-    setError(t("switchError"));
-  }
-}
-
-const handleSignout = async () => {
-  if (!activeSessionId) return;
-  try {
-    const res = await fetch("/api/auth/signout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: activeSessionId }),
-    });
-    if (!res.ok) throw new Error();
+    if (!res.ok) {
+      throw new Error(t("loadError"));
+    }
 
     const data = await res.json();
 
+    if (controller.signal.aborted) return;
+
+    const receivedSessions: SessionUser[] =
+      Array.isArray(data.sessions) ? data.sessions : [];
+
+    // هر Slot فقط یک اکانت داشته باشد.
+    const uniqueSessions = Array.from(
+      new Map(
+        receivedSessions.map((session) => [
+          session.slot,
+          session,
+        ]),
+      ).values(),
+    );
+
+    setSessions(uniqueSessions);
+  } catch (error) {
+    if (controller.signal.aborted) return;
+
+    console.error("Failed to load account sessions:", error);
+    setError(t("loadError"));
+  } finally {
+    if (!controller.signal.aborted) {
+      setLoading(false);
+    }
+  }
+}
+
+function handleOpen() {
+  if (switchingSessionId || signoutLoading) return;
+
+  const next = !open;
+  setOpen(next);
+
+  if (next) {
+    void fetchSessions();
+  } else {
+    sessionsRequestRef.current?.abort();
+    setLoading(false);
+  }
+}
+
+async function handleSwitch(sessionId: string) {
+  if (switchingSessionId || signoutLoading) return;
+
+  const targetUser = sessions.find(
+    (session) => session.id === sessionId,
+  );
+
+  if (!targetUser?.slot) {
+    setError("Account slot not found.");
+    return;
+  }
+
+  setSwitchingSessionId(sessionId);
+  setError(null);
+
+  try {
+    const res = await fetch("/api/auth/switch", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify({
+        slot: targetUser.slot,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || !data.deviceAccountId) {
+      throw new Error(
+        data.error || "Failed to switch account.",
+      );
+    }
+
+    // منو را می‌بندیم و با بارگذاری کامل به اکانت جدید می‌رویم.
+    setOpen(false);
+
+    window.location.assign(
+  `/${locale}/a/${data.deviceAccountId}/profile/${targetUser.username}`,
+    );
+  } catch (error) {
+    console.error("Account switch failed:", error);
+
+    setError(
+      error instanceof Error
+        ? error.message
+        : "Failed to switch account.",
+    );
+
+    setSwitchingSessionId(null);
+  }
+}
+
+
+const handleSignout = async () => {
+  if (signoutLoading) return;
+
+  if (!activeSessionId) {
+    setSignoutError(t("logoutSessionMissing"));
+    return;
+  }
+
+  setSignoutLoading(true);
+  setSignoutError(null);
+
+  try {
+    const res = await fetch("/api/auth/signout", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sessionId: activeSessionId,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      throw new Error(data.error || t("logoutError"));
+    }
+
     close();
+    setLogoutDialogOpen(false);
     setSessions([]);
 
-    if (data.switched) {
-      const nextUser = otherUsers[0];
+    if (data.switched && data.deviceAccountId) {
       window.location.assign(
-        nextUser?.username ? `/${locale}/${nextUser.username}` : `/${locale}`
+        `/${locale}/a/${data.deviceAccountId}`,
       );
-    } else {
-      window.location.assign(`/${locale}/login`);
+      return;
     }
-  } catch {
-    setError(t("switchError"));
+
+    window.location.assign(`/${locale}/login`);
+  } catch (error) {
+    console.error("Signout failed:", error);
+
+    setSignoutError(
+      error instanceof Error
+        ? error.message
+        : t("logoutError"),
+    );
+  } finally {
+    setSignoutLoading(false);
   }
 };
+
 
 
 
@@ -269,6 +377,8 @@ const handleSignout = async () => {
       {/* Trigger */}
       <button
         ref={triggerRef}
+        disabled={switchingSessionId !== null || signoutLoading}
+aria-busy={switchingSessionId !== null}
         onClick={handleOpen}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -359,30 +469,57 @@ const handleSignout = async () => {
       {!loading && !error && otherUsers.length > 0 && (
         <>
           {otherUsers.map((session) => (
-            <button
-              key={session.id}
-              type="button"
-              role="menuitem"
-              onClick={() => handleSwitch(session.id)}
-              className="
-                flex w-full items-center gap-3
-                bg-background px-4 py-3
-                text-start transition-colors
-                hover:bg-muted
-              "
-            >
-              <UserAvatar avatarUrl={session.avatarUrl} />
+           <button
+  key={session.id}
+  type="button"
+  role="menuitem"
+  disabled={switchingSessionId !== null || signoutLoading}
+  aria-busy={switchingSessionId === session.id}
+  onClick={() => void handleSwitch(session.id)}
+  className="
+    flex w-full items-center gap-3
+    bg-background px-4 py-3
+    text-start transition-colors
+    hover:bg-muted
+    disabled:cursor-wait disabled:opacity-60
+  "
+>
+  <UserAvatar avatarUrl={session.avatarUrl} />
 
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {session.fullName}
-                </p>
+  <div className="min-w-0 flex-1">
+    <p className="truncate text-sm font-medium">
+      {session.fullName}
+    </p>
 
-                <p className="truncate text-xs text-muted-foreground">
-                  @{session.username}
-                </p>
-              </div>
-            </button>
+    <p className="truncate text-xs text-muted-foreground">
+      @{session.username}
+    </p>
+  </div>
+
+  {switchingSessionId === session.id && (
+    <svg
+      className="size-5 shrink-0 animate-spin text-primary"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-label="Switching account"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth="3"
+        className="opacity-25"
+      />
+      <path
+        d="M21 12a9 9 0 0 0-9-9"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </svg>
+  )}
+</button>
           ))}
 
           <hr className="border-border" />
@@ -416,24 +553,41 @@ const handleSignout = async () => {
           <hr className="border-border" />
 
           <button
-            type="button"
-            role="menuitem"
-            onClick={handleSignout}
-            className="
-              w-full bg-background px-4 py-3
-              text-start text-sm font-medium
-              transition-colors hover:bg-muted
-            "
-          >
-            {t("logoutUser", {
-              username: triggerUser.username,
-            })}
-          </button>
+  type="button"
+  role="menuitem"
+  onClick={() => {
+    close();
+    setSignoutError(null);
+    setLogoutDialogOpen(true);
+  }}
+  className="
+    w-full bg-background px-4 py-3
+    text-start text-sm font-medium
+    transition-colors hover:bg-muted
+  "
+>
+  {t("logoutUser", {
+    username: triggerUser.username,
+  })}
+</button>
         </>
       )}
     </div>,
     document.body
   )}
+  <LogoutConfirmDialog
+  open={logoutDialogOpen}
+  username={triggerUser.username}
+  loading={signoutLoading}
+  error={signoutError}
+  onCancel={() => {
+    if (signoutLoading) return;
+
+    setLogoutDialogOpen(false);
+    setSignoutError(null);
+  }}
+  onConfirm={handleSignout}
+/>
 
     </div>
   );

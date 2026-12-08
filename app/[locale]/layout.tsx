@@ -1,8 +1,17 @@
+
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { locales, rtlLocales, Locale } from "@/lib/i18n/config";
+
+import {
+  locales,
+  rtlLocales,
+  type Locale,
+} from "@/lib/i18n/config";
+
 import { CurrentUserProvider } from "@/lib/hooks/useCurrentUser";
+import { AuthPromptProvider } from "@/components/auth/AuthPromptProvider";
+
 import "../globals.css";
 
 export function generateStaticParams() {
@@ -24,17 +33,23 @@ export default async function LocaleLayout({
 
   setRequestLocale(locale);
 
-  // دریافت پیام‌های ترجمه
   const messages = await getMessages();
-  const dir = rtlLocales.includes(locale as Locale) ? "rtl" : "ltr";
+
+  const dir = rtlLocales.includes(locale as Locale)
+    ? "rtl"
+    : "ltr";
 
   return (
     <html lang={locale} dir={dir}>
       <body className="antialiased font-sans">
-        {/* حتماً locale به صورت مستقیم به پرووایدر پاس داده شود */}
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <NextIntlClientProvider
+          locale={locale}
+          messages={messages}
+        >
           <CurrentUserProvider>
-            {children}
+            <AuthPromptProvider>
+              {children}
+            </AuthPromptProvider>
           </CurrentUserProvider>
         </NextIntlClientProvider>
       </body>

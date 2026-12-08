@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -49,6 +50,7 @@ export default async function FollowListPage({
 
   const query = first(sp.q).trim().replace(/^@/, "").slice(0, 100);
   const requestedPage = Number(first(sp.page));
+
   const page =
     Number.isSafeInteger(requestedPage) &&
     requestedPage >= 1 &&
@@ -58,10 +60,81 @@ export default async function FollowListPage({
 
   const profileUser = await prisma.user.findFirst({
     where: { username, deletedAt: null },
-    select: { id: true, username: true },
+    select: {
+      id: true,
+      username: true,
+      isPrivate: true,
+    },
   });
 
   if (!profileUser) notFound();
+
+  // بررسی مالکیت پروفایل
+  const isOwner = currentUser?.id === profileUser.id;
+
+  // بررسی فالو و بلاک شدن کاربر توسط صاحب پروفایل
+  const [viewerFollow, ownerBlockedViewer] =
+    currentUser && !isOwner
+      ? await Promise.all([
+          prisma.follow.findUnique({
+            where: {
+              followerId_followingId: {
+                followerId: currentUser.id,
+                followingId: profileUser.id,
+              },
+            },
+            select: { status: true },
+          }),
+          prisma.block.findFirst({
+            where: {
+              blockerId: profileUser.id,
+              blockedId: currentUser.id,
+            },
+            select: { blockerId: true },
+          }),
+        ])
+      : [null, null];
+
+  // تعیین دسترسی به فهرست
+  const canViewList =
+    Boolean(currentUser) &&
+    !ownerBlockedViewer &&
+    (isOwner ||
+      !profileUser.isPrivate ||
+      viewerFollow?.status === "ACCEPTED");
+
+  // جلوگیری از دسترسی غیرمجاز پیش از دریافت اطلاعات فهرست
+  if (!canViewList) {
+    const message = !currentUser
+      ? "برای دیدن این فهرست وارد شوید یا ثبت‌نام کنید."
+      : ownerBlockedViewer
+        ? "این فهرست در دسترس نیست."
+        : "برای دیدن این فهرست، باید درخواست دنبال‌کردن شما پذیرفته شده باشد.";
+
+    return (
+      <div className="mx-auto min-h-screen max-w-2xl border-x border-border px-4 py-16 text-center">
+        <p className="text-sm text-muted-foreground">{message}</p>
+
+        {!currentUser && (
+          <div className="mt-4 flex justify-center gap-3">
+            <Link
+              href={`/${locale}/login`}
+              className="rounded-full border border-border px-4 py-2 text-sm hover:bg-muted"
+            >
+              ورود
+            </Link>
+
+            <Link
+              href={`/${locale}/signup`}
+              className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
+            >
+              ثبت‌نام
+            </Link>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // افراد بلاک‌شده از لیست شخص ثالث حذف نمی‌شوند.
   const baseWhere: Prisma.FollowWhereInput =
@@ -172,6 +245,7 @@ export default async function FollowListPage({
     });
 
     hasMore = mode === "server" && rows.length > PAGE_SIZE;
+
     listedUsers = rows
       .slice(0, mode === "server" ? PAGE_SIZE : undefined)
       .map((row) => row.follower);
@@ -182,6 +256,7 @@ export default async function FollowListPage({
     });
 
     hasMore = mode === "server" && rows.length > PAGE_SIZE;
+
     listedUsers = rows
       .slice(0, mode === "server" ? PAGE_SIZE : undefined)
       .map((row) => row.following);
@@ -234,12 +309,15 @@ export default async function FollowListPage({
   const followingIds = new Set(
     viewerFollows.map((follow) => follow.followingId)
   );
+
   const followsYouIds = new Set(
     followersOfViewer.map((follow) => follow.followerId)
   );
+
   const blockedByViewerIds = new Set(
     viewerBlocks.map((block) => block.blockedId)
   );
+
   const hasBlockedViewerIds = new Set(
     blocksViewer.map((block) => block.blockerId)
   );
@@ -269,23 +347,23 @@ export default async function FollowListPage({
           <h1 className="text-xl font-bold">
             {kind === "followers" ? "Followers" : "Following"}
           </h1>
+
           <p className="text-xs text-muted-foreground">
             @{profileUser.username}
           </p>
         </div>
       </div>
 
-     <FollowListSearch
-  items={items}
-  mode={mode}
-  initialQuery={query}
-  locale={locale}
-  profileUsername={profileUser.username}
-  kind={kind}
-  page={page}
-  currentUserId={currentUser?.id}
-/>
-
+      <FollowListSearch
+        items={items}
+        mode={mode}
+        initialQuery={query}
+        locale={locale}
+        profileUsername={profileUser.username}
+        kind={kind}
+        page={page}
+        currentUserId={currentUser?.id}
+      />
 
       {mode === "server" && (page > 1 || hasMore) && (
         <nav

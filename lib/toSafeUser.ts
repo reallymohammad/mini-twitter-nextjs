@@ -1,3 +1,4 @@
+//lib\toSafeUser.ts
 import type { User } from "@prisma/client";
 
 export function toSafeUser(user: User) {

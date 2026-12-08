@@ -1,12 +1,19 @@
+//app\api\auth\signin\route.ts
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 
 import { prisma } from "@/lib/prisma";
 import {
+  activateSlotCredentials,
+  assignDeviceAccountSlot,
+  clearAllInstallationCookies,
+  createInstallation,
   createSession,
-  setSessionCookie,
-  addAccountSession,
+  FamilyRevocationLockError,
+  resolveActiveSession,
+  SessionInfrastructureError,
+  setInstallationProof,
 } from "@/lib/session";
 import {
   getClientIp,
@@ -19,7 +26,6 @@ import { toSafeUser } from "@/lib/auth/serialize-user";
 
 const SUPPORTED_LOCALES = ["fa", "ar", "en"] as const;
 
-// هش ساختگی برای جلوگیری از بررسی تفاوت زمانی (Timing Attack) در مقایسه پسوردها
 const DUMMY_BCRYPT_HASH =
   "$2a$12$e80yq9X1K6eA.yJ42sR9c.n5j74jVre/r0wR8Z83b5F7X/zHwU.2e";
 
@@ -43,29 +49,62 @@ function tooManyAttempts(reset: number) {
     {
       status: 429,
       headers: { "Retry-After": String(retryAfter) },
-    }
+    },
   );
 }
 
 function rateLimitUnavailable() {
   return NextResponse.json(
-    { error: "Authentication is temporarily unavailable. Try again later." },
-    { status: 503 }
+    {
+      error: "Authentication is temporarily unavailable. Try again later.",
+    },
+    { status: 503 },
+  );
+}
+
+function sessionErrorResponse(error: unknown) {
+  if (error instanceof FamilyRevocationLockError) {
+    console.error("Signin family lock error:", error);
+
+    return NextResponse.json(
+      { error: "Authentication is temporarily unavailable. Try again." },
+      {
+        status: 503,
+        headers: { "Retry-After": "2" },
+      },
+    );
+  }
+
+  if (error instanceof SessionInfrastructureError) {
+    console.error("Signin session infrastructure error:", error);
+
+    if (error.code === "ACCOUNT_LIMIT_REACHED") {
+      return NextResponse.json(
+        { error: "This device has reached its account limit." },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json(
+      { error: "Unable to create a session right now." },
+      { status: 503 },
+    );
+  }
+
+  console.error("Signin session creation failed:", error);
+
+  return NextResponse.json(
+    { error: "Sign in failed. Please try again." },
+    { status: 500 },
   );
 }
 
 export async function POST(req: Request) {
   const ip = getClientIp(req);
 
-  // لاگ تستی برای بررسی جعل آی‌پی در ورسل
-  console.log("=========================================");
-  console.log(">>> DETECTED CLIENT IP IS:", ip);
-  console.log("=========================================");
-
-  // بدون IP معتبر، محدودسازی بر اساس IP قابل اتکا نیست.
   if (!ip) {
     console.error(
-      "Signin rejected: trusted client IP header is missing or invalid."
+      "Signin rejected: trusted client IP header is missing or invalid.",
     );
     return rateLimitUnavailable();
   }
@@ -87,14 +126,13 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid input." },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   const { identifier, password, remember, locale, mode } = parsed.data;
   const normalizedIdentifier = identifier.toLowerCase();
 
-  // بررسی وضعیت اکانت (شناسایی جهت مدیریت سهمیه Rate Limit بدون در نظر گرفتن deletedAt)
   const matchedUser = await prisma.user.findFirst({
     where: {
       OR: [
@@ -111,6 +149,7 @@ export async function POST(req: Request) {
       avatarUrl: true,
       coverImageUrl: true,
       bio: true,
+      birthDate: true,
       location: true,
       website: true,
       isPrivate: true,
@@ -125,11 +164,15 @@ export async function POST(req: Request) {
   });
 
   const accountKey = hashRateLimitKey(
-    matchedUser ? `user:${matchedUser.id}` : `identifier:${normalizedIdentifier}`
+    matchedUser
+      ? `user:${matchedUser.id}`
+      : `identifier:${normalizedIdentifier}`,
   );
 
   try {
-    const accountResult = await signinAccountRateLimit.limit(accountKey);
+    const accountResult = await signinAccountRateLimit.limit(
+      accountKey,
+    );
 
     if (!accountResult.success) {
       return tooManyAttempts(accountResult.reset);
@@ -139,41 +182,110 @@ export async function POST(req: Request) {
     return rateLimitUnavailable();
   }
 
-  // اگر اکانت وجود ندارد، گذرواژه ندارد یا Soft-deleted است
-  if (!matchedUser || !matchedUser.passwordHash || matchedUser.deletedAt !== null) {
-    // مقایسه ساختگی جهت ثابت نگه داشتن زمان پاسخ
+  if (
+    !matchedUser ||
+    !matchedUser.passwordHash ||
+    matchedUser.deletedAt !== null
+  ) {
     await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+
     return NextResponse.json(
       { error: "Invalid credentials." },
-      { status: 401 }
+      { status: 401 },
     );
   }
 
   const passwordMatches = await bcrypt.compare(
     password,
-    matchedUser.passwordHash
+    matchedUser.passwordHash,
   );
 
   if (!passwordMatches) {
     return NextResponse.json(
       { error: "Invalid credentials." },
-      { status: 401 }
+      { status: 401 },
     );
   }
 
-  const { session, token } = await createSession(matchedUser.id, remember);
+  try {
+    let installationId: string;
+    let installationProof: string | null = null;
 
-  if (mode === "add") {
-    await addAccountSession(session.id, token, matchedUser.id, remember);
-  } else {
-    await setSessionCookie(session.id, token, matchedUser.id, remember);
-  }
+    if (mode === "add") {
+      const auth = await resolveActiveSession();
 
-  return NextResponse.json(
-    {
-      user: toSafeUser(matchedUser),
-      redirectTo: `/${locale}/${matchedUser.username}`,
+      if (auth.status === "INSTALLATION_CONFLICT") {
+        return NextResponse.json(
+          { error: "Installation conflict. Please sign in again." },
+          { status: 409 },
+        );
+      }
+
+      if (auth.status === "ROTATION_IN_PROGRESS") {
+        return NextResponse.json(
+          { error: "Session is being updated. Try again." },
+          {
+            status: 503,
+            headers: { "Retry-After": "1" },
+          },
+        );
+      }
+
+      if (auth.status !== "AUTHENTICATED") {
+        return NextResponse.json(
+          { error: "Sign in to an existing account before adding another." },
+          { status: 401 },
+        );
+      }
+
+      installationId = auth.session.installationId;
+    } else {
+      await clearAllInstallationCookies();
+
+      const createdInstallation = await createInstallation();
+
+      installationId = createdInstallation.installation.id;
+      installationProof = createdInstallation.proof;
+    }
+
+    const { deviceAccount } = await assignDeviceAccountSlot(
+      installationId,
+      matchedUser.id,
+    );
+
+    const { session, token } = await createSession({
+      userId: matchedUser.id,
+      installationId,
+      deviceAccountId: deviceAccount.id,
+      remember,
+    });
+
+    if (installationProof) {
+      await setInstallationProof(installationProof);
+    }
+
+    await activateSlotCredentials(
+      deviceAccount.slot,
+      token,
+      {
+        remember,
+        absoluteExpiresAt: session.absoluteExpiresAt,
+      },
+    );
+
+   return NextResponse.json(
+  {
+    user: toSafeUser(matchedUser),
+redirectTo: `/${locale}/a/${deviceAccount.id}/profile/${matchedUser.username}`,
+  },
+  {
+    status: 200,
+    headers: {
+      "Cache-Control": "private, no-store",
     },
-    { status: 200 }
-  );
+  },
+);
+  } catch (error) {
+    return sessionErrorResponse(error);
+  }
 }

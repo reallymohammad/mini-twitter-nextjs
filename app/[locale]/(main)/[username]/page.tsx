@@ -1,3 +1,4 @@
+//app\[locale]\(main)\[username]\page.tsx
 import { notFound } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { Lock } from "lucide-react";

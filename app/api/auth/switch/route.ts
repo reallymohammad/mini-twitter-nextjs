@@ -1,24 +1,91 @@
 import { NextResponse } from "next/server";
-import { switchAccount } from "@/lib/session";
 import { z } from "zod";
 
-const schema = z.object({ sessionId: z.string().min(1) });
+import {
+  FamilyRevocationLockError,
+  isAccountSlot,
+  readActiveSession,
+  SessionInfrastructureError,
+  switchAccount,
+} from "@/lib/session";
+
+const schema = z.object({
+  slot: z.string().refine(isAccountSlot, "Invalid account slot."),
+});
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid input." },
+      { status: 400 },
+    );
   }
 
+  const { slot } = parsed.data;
+
   try {
-    await switchAccount(parsed.data.sessionId);
-    return NextResponse.json({ ok: true });
-  } catch {
+    const switched = await switchAccount(slot);
+
+    if (!switched) {
+      return NextResponse.json(
+        { error: "Account session not found or expired." },
+        { status: 403 },
+      );
+    }
+
+    const auth = await readActiveSession();
+
+    if (auth.status !== "AUTHENTICATED") {
+      return NextResponse.json(
+        { error: "Unable to validate the switched account." },
+        { status: 503 },
+      );
+    }
+
+    const deviceAccountId = auth.session.deviceAccountId;
+
+    if (!deviceAccountId || auth.session.slot !== slot) {
+      return NextResponse.json(
+        { error: "Switched account could not be verified." },
+        { status: 503 },
+      );
+    }
+
+   return NextResponse.json(
+  {
+    ok: true,
+    deviceAccountId,
+  },
+  {
+    headers: {
+      "Cache-Control": "private, no-store",
+    },
+  },
+);
+  } catch (error) {
+    if (
+      error instanceof FamilyRevocationLockError ||
+      error instanceof SessionInfrastructureError
+    ) {
+      console.error("Account switch infrastructure error:", error);
+
+      return NextResponse.json(
+        { error: "Account switching is temporarily unavailable." },
+        {
+          status: 503,
+          headers: { "Retry-After": "2" },
+        },
+      );
+    }
+
+    console.error("Account switch failed:", error);
+
     return NextResponse.json(
       { error: "Session not found or expired." },
-      { status: 403 }
+      { status: 403 },
     );
   }
 }

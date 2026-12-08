@@ -1,7 +1,7 @@
+//components\auth\SignInForm.tsx
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useLocale } from "next-intl";
@@ -10,7 +10,6 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
 
 export default function SignInForm() {
   const t = useTranslations("auth.signin");
-  const router = useRouter();
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -70,10 +69,10 @@ export default function SignInForm() {
       }
 
       const target = data.redirectTo || `/${locale}/home`;
-      router.push(target);
-      router.refresh();
-    } catch (err) {
-      console.error("Fetch error:", err);
+
+window.location.assign(target);
+return;
+    } catch {
       const msg = "Network error. Please try again.";
       setServerError(msg);
       setErrors({ general: msg });
@@ -218,3 +217,5 @@ export default function SignInForm() {
     </div>
   );
 }
+
+

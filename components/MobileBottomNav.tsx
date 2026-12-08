@@ -1,4 +1,4 @@
-// components/MobileBottomNav.tsx (یا components/layout/MobileBottomNav.tsx)
+// components/MobileBottomNav.tsx 
 "use client";
 
 import Image from "next/image";

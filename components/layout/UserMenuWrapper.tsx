@@ -1,51 +1,41 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import UserMenu from "./UserMenu";
+import { useCurrentUserContext } from "@/lib/hooks/useCurrentUser";
 
-interface SessionUser {
-  username: string;
-  avatarUrl?: string | null;
-  fullName: string;
-}
+export default function UserMenuWrapper() {
+  const { status, account, refresh } = useCurrentUserContext();
 
-export default function UserMenuWrapper({
-  initialUser,
-}: {
-  initialUser: SessionUser;
-}) {
-  const [user, setUser] = useState<SessionUser>(initialUser);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-
-  const fetchMe = async () => {
-    try {
-      const res = await fetch("/api/auth/me");
-      if (res.ok) {
-        const data = await res.json();
-        if (data.user) {
-          setUser({
-            username: data.user.username,
-            fullName: data.user.fullName ?? data.user.username,
-            avatarUrl: data.user.avatarUrl,
-          });
-        }
-        if (data.sessionId) {
-          setSessionId(data.sessionId);
-        }
-      }
-    } catch {
-      // stay on current state
+  useEffect(() => {
+    function handleAccountSwitched() {
+      void refresh();
     }
-  };
 
-  useEffect(() => {
-    fetchMe(); // fetch on mount to get initial sessionId
-  }, []);
+    window.addEventListener("account-switched", handleAccountSwitched);
 
-  useEffect(() => {
-    window.addEventListener("account-switched", fetchMe);
-    return () => window.removeEventListener("account-switched", fetchMe);
-  }, []);
+    return () => {
+      window.removeEventListener(
+        "account-switched",
+        handleAccountSwitched,
+      );
+    };
+  }, [refresh]);
 
-  return <UserMenu initialUser={user} activeSessionId={sessionId} />;
+  if (status !== "authenticated" || !account) {
+    return null;
+  }
+
+  return (
+    <UserMenu
+      initialUser={{
+        username: account.user.username,
+        fullName:
+          account.user.fullName ?? account.user.username,
+        avatarUrl: account.user.avatarUrl,
+      }}
+      activeSessionId={account.sessionId}
+    />
+  );
 }

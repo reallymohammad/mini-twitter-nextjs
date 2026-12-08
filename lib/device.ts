@@ -1,3 +1,4 @@
+//lib\device.ts
 export type DeviceDetails = {
   browser: string;
   os: string;

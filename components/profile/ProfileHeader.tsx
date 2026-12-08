@@ -1,6 +1,14 @@
+
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
@@ -23,6 +31,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import AuthPromptDialog from "@/components/auth/AuthPromptDialog";
 import DirectMessageButton from "@/components/profile/DirectMessageButton";
 import ProfileBackButton from "@/components/profile/ProfileBackButton";
 import FollowButton from "@/components/user/FollowButton";
@@ -56,7 +65,10 @@ interface Props {
 
 type BadgeKey = "blue" | "gold" | "grey" | "developer";
 
-const badgeConfig: Record<Badge, { className: string; key: BadgeKey } | null> = {
+const badgeConfig: Record<
+  Badge,
+  { className: string; key: BadgeKey } | null
+> = {
   NONE: null,
   BLUE: {
     className: "text-blue-500",
@@ -174,14 +186,17 @@ function VerifiedBadge({
       const rect = trigger.getBoundingClientRect();
       const tooltipRect = tooltipRef.current?.getBoundingClientRect();
       const viewportPadding = 8;
+
       const tooltipWidth = Math.min(
         tooltipRect?.width ?? 288,
         window.innerWidth - viewportPadding * 2,
       );
+
       const tooltipHeight = tooltipRect?.height ?? 64;
       const centerX = rect.left + rect.width / 2;
       const minCenterX = tooltipWidth / 2 + viewportPadding;
       const maxCenterX = window.innerWidth - minCenterX;
+
       const placeAbove =
         rect.bottom + 10 + tooltipHeight > window.innerHeight &&
         rect.top > tooltipHeight + 10;
@@ -194,6 +209,7 @@ function VerifiedBadge({
     }
 
     updatePosition();
+
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
 
@@ -300,10 +316,17 @@ export default function ProfileHeader({
   const [isMuted, setIsMuted] = useState(isMutedByMe);
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [authPromptOpen, setAuthPromptOpen] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
   const blockExists = isBlocked || isBlockedByThem;
+
+  // دسترسی به فهرست دنبال‌کنندگان و دنبال‌شوندگان
+  const canViewFollowLists =
+    !isBlockedByThem &&
+    (isOwner || !user.isPrivate || followStatus === "ACCEPTED");
+
   const activeBadge = user.badge ? badgeConfig[user.badge] : null;
   const badgeDescription = activeBadge ? tBadges(activeBadge.key) : null;
   const badgeTriggerLabel = tBadges("trigger");
@@ -610,7 +633,9 @@ export default function ProfileHeader({
         )}
 
         <div className="flex items-center gap-1.5">
-          <h1 className="text-lg font-bold leading-tight">{user.fullName}</h1>
+          <h1 className="text-lg font-bold leading-tight">
+            {user.fullName}
+          </h1>
 
           {activeBadge && badgeDescription && (
             <VerifiedBadge
@@ -630,7 +655,9 @@ export default function ProfileHeader({
           )}
         </div>
 
-        <p className="mb-3 text-sm text-muted-foreground">@{user.username}</p>
+        <p className="mb-3 text-sm text-muted-foreground">
+          @{user.username}
+        </p>
 
         {user.bio && (
           <p className="mb-3 text-sm leading-relaxed">{user.bio}</p>
@@ -650,7 +677,8 @@ export default function ProfileHeader({
               rel="noopener noreferrer"
               className="flex items-center gap-1 text-primary hover:underline"
             >
-              <Link2 size={14} /> {user.website.replace(/^https?:\/\//, "")}
+              <Link2 size={14} />{" "}
+              {user.website.replace(/^https?:\/\//, "")}
             </a>
           )}
 
@@ -659,20 +687,21 @@ export default function ProfileHeader({
           </span>
         </div>
 
+        {/* Followers / Following */}
         <div className="flex gap-4 text-sm">
-          {blockExists ? (
+          {currentUserId && !canViewFollowLists ? (
             <>
-              <span>
+              <span className="cursor-not-allowed">
                 <strong className="font-semibold">{counts.following}</strong>{" "}
                 <span className="text-muted-foreground">Following</span>
               </span>
 
-              <span>
+              <span className="cursor-not-allowed">
                 <strong className="font-semibold">{counts.followers}</strong>{" "}
                 <span className="text-muted-foreground">Followers</span>
               </span>
             </>
-          ) : (
+          ) : currentUserId ? (
             <>
               <Link
                 href={`/${locale}/${encodeURIComponent(user.username)}/following`}
@@ -690,9 +719,37 @@ export default function ProfileHeader({
                 <span className="text-muted-foreground">Followers</span>
               </Link>
             </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setAuthPromptOpen(true)}
+                aria-haspopup="dialog"
+                className="hover:underline"
+              >
+                <strong className="font-semibold">{counts.following}</strong>{" "}
+                <span className="text-muted-foreground">Following</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAuthPromptOpen(true)}
+                aria-haspopup="dialog"
+                className="hover:underline"
+              >
+                <strong className="font-semibold">{counts.followers}</strong>{" "}
+                <span className="text-muted-foreground">Followers</span>
+              </button>
+            </>
           )}
         </div>
       </div>
+
+      <AuthPromptDialog
+  open={authPromptOpen}
+  onClose={() => setAuthPromptOpen(false)}
+  returnTo={`/${locale}/${encodeURIComponent(user.username)}`}
+/>
     </div>
   );
 }

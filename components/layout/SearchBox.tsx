@@ -1,3 +1,4 @@
+//components\layout\SearchBox.tsx
 "use client";
 
 import { useState, useRef, useEffect } from "react";

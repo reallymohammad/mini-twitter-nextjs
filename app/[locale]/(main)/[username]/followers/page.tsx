@@ -1,3 +1,4 @@
+//app\[locale]\(main)\[username]\followers\page.tsx
 import FollowListPage from "@/components/user/FollowListPage";
 
 type Props = {

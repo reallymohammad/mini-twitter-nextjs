@@ -1,3 +1,4 @@
+//app\[locale]\(auth)\login\page.tsx
 import { Suspense } from "react";
 import SignInForm from "@/components/auth/SignInForm";
 
