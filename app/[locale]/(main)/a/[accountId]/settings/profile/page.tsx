@@ -3,14 +3,15 @@ import { getCurrentUser } from "@/lib/session";
 import EditProfileForm from "@/components/settings/EditProfileForm";
 
 interface Props {
-  params: Promise<{ locale: string }>;
+  params: Promise<{ locale: string; accountId: string }>;
 }
 
 export default async function EditProfilePage({ params }: Props) {
   const { locale } = await params;
+  const { accountId } = await params;
   const user = await getCurrentUser();
 
-  if (!user) redirect(`/${locale}/signin`);
+  if (!user) redirect(`/${locale}/login`);
 
   return (
     <main className="min-h-screen bg-background">
@@ -18,6 +19,7 @@ export default async function EditProfilePage({ params }: Props) {
         <h1 className="text-lg font-bold mb-6">Edit profile</h1>
         <EditProfileForm
           locale={locale}
+          accountId={accountId}
           initialData={{
             fullName: user.fullName,
             bio: user.bio ?? "",
