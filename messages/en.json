@@ -343,7 +343,25 @@
   "rotation": "Your session is being refreshed. Please try again in a moment.",
   "temporaryError": "The sessions service is temporarily unavailable. Please try again."
 }
-    }
+    },
+      "EditProfile": {
+    "coverAlt": "Cover image",
+    "avatarAlt": "Profile picture",
+    "fullName": "Full name",
+    "fullNameRequired": "Full name is required",
+    "bio": "Bio",
+    "location": "Location",
+    "website": "Website (include https://)",
+    "websitePlaceholder": "https://example.com",
+    "birthDate": "Birth date",
+    "privateAccount": "Private account",
+    "privateAccountDescription": "When your account is private, only people you approve can see your posts and follower lists.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "uploading": "Uploading…",
+    "uploadFailed": "Upload failed",
+    "somethingWentWrong": "Something went wrong"
+  }
 },
  "conversationList": {
     "emptyTitle": "Your inbox is empty",

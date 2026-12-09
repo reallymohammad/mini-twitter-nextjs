@@ -17,7 +17,7 @@ export default async function PrivacySettingsPage({ params }: Props) {
   const { locale, accountId } = await params;
   const user = await getCurrentUser();
 
-  if (!user) redirect(`/${locale}/signin`);
+  if (!user) redirect(`/${locale}/login`);
 
   const t = await getTranslations("Settings.Privacy");
   const settingsHref = `/${locale}/a/${accountId}/settings`;

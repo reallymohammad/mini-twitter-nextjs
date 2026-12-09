@@ -348,7 +348,25 @@
   "rotation": "نشست شما در حال به‌روزرسانی است. چند لحظه دیگر دوباره تلاش کنید.",
   "temporaryError": "در حال حاضر سرویس نشست‌ها موقتاً در دسترس نیست. لطفاً دوباره تلاش کنید."
 }
-    }
+    },
+      "EditProfile": {
+    "coverAlt": "تصویر روی جلد",
+    "avatarAlt": "تصویر پروفایل",
+    "fullName": "نام کامل",
+    "fullNameRequired": "وارد کردن نام کامل الزامی است",
+    "bio": "معرفی",
+    "location": "موقعیت مکانی",
+    "website": "وب‌سایت (با https:// وارد کنید)",
+    "websitePlaceholder": "https://example.com",
+    "birthDate": "تاریخ تولد",
+    "privateAccount": "حساب خصوصی",
+    "privateAccountDescription": "وقتی حساب شما خصوصی باشد، فقط افرادی که تأیید می‌کنید می‌توانند پست‌ها و فهرست دنبال‌کنندگان شما را ببینند.",
+    "save": "ذخیره",
+    "cancel": "لغو",
+    "uploading": "در حال بارگذاری…",
+    "uploadFailed": "بارگذاری ناموفق بود",
+    "somethingWentWrong": "مشکلی پیش آمد"
+  }
 
 },
  "conversationList": {
