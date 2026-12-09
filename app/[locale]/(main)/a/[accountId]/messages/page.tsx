@@ -1,39 +1,4 @@
-import { ReactNode } from "react";
-import { notFound } from "next/navigation";
-import { getConversations } from "@/lib/dm/actions";
-import { getCurrentAccountContext } from "@/lib/session";
-import MessagesContainer from "@/components/messages/MessagesContainer";
 
-export default async function MessagesLayout({
-  children,
-  params,
-}: {
-  children: ReactNode;
-  params: Promise<{
-    locale: string;
-    accountId: string;
-  }>;
-}) {
-  const { locale, accountId } = await params;
-
-  const currentAccountContext = await getCurrentAccountContext();
-
-  if (
-    !currentAccountContext ||
-    currentAccountContext.deviceAccountId !== accountId
-  ) {
-    notFound();
-  }
-
-  const conversations = await getConversations();
-
-  return (
-    <MessagesContainer
-      conversations={conversations}
-      locale={locale}
-      accountId={accountId}
-    >
-      {children}
-    </MessagesContainer>
-  );
+export default function MessagesPage() {
+  return null;
 }

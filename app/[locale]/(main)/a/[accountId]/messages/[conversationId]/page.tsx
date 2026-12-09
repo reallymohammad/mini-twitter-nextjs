@@ -1,3 +1,4 @@
+//app\[locale]\(main)\a\[accountId]\messages\[conversationId]\page.tsx
 import { notFound } from "next/navigation";
 import ChatWindow from "@/components/messages/ChatWindow/ChatWindow";
 import { getConversationDetails } from "@/lib/dm/actions";
