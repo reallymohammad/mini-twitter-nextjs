@@ -152,11 +152,32 @@ onClick={() =>
         </p>
       )}
 
-      {isLoading ? (
-        <div className="flex justify-center py-16">
-          <LoaderCircle className="h-6 w-6 animate-spin" />
+      
+{isLoading ? (
+  <div
+    className="divide-y overflow-hidden rounded-lg border"
+    aria-busy="true"
+    aria-label="Loading accounts"
+  >
+    {Array.from({ length: 5 }).map((_, index) => (
+      <div
+        key={index}
+        className="flex items-center gap-3 px-4 py-4"
+      >
+        <div className="h-11 w-11 shrink-0 animate-pulse rounded-full bg-muted" />
+
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="h-4 w-32 max-w-full animate-pulse rounded bg-muted" />
+          <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-48 max-w-full animate-pulse rounded bg-muted" />
         </div>
-      ) : loadError ? (
+
+        <div className="h-9 w-20 shrink-0 animate-pulse rounded-md bg-muted" />
+      </div>
+    ))}
+  </div>
+) : loadError ? (
+
         <p role="alert" className="py-10 text-center text-sm text-destructive">
           {loadError}
         </p>

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft, Ban, ChevronRight, Lock, VolumeX } from "lucide-react";
 
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentAccountContext } from "@/lib/session";
 import PrivacySettingsForm from "@/components/settings/PrivacySettingsForm";
 
 interface Props {
@@ -15,10 +15,16 @@ interface Props {
 
 export default async function PrivacySettingsPage({ params }: Props) {
   const { locale, accountId } = await params;
-  const user = await getCurrentUser();
+const context = await getCurrentAccountContext();
 
-  if (!user) redirect(`/${locale}/login`);
+  if (!context) {
+  redirect(`/${locale}/login`);
+}
 
+if (context.deviceAccountId !== accountId) {
+  notFound();
+}
+const user = context.user;
   const t = await getTranslations("Settings.Privacy");
   const settingsHref = `/${locale}/a/${accountId}/settings`;
 const mutedHref = `${settingsHref}/muted`;
