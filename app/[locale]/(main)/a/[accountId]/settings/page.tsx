@@ -11,19 +11,18 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { getCurrentUser } from "@/lib/session";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentAccountContext } from "@/lib/session";
 interface Props {
   params: Promise<{
-    username: string;
     locale: string;
     accountId: string;
   }>;
 }
 
 export default async function SettingsPage({ params }: Props) {
-  const { locale, accountId,username } = await params;
+  const { locale, accountId } = await params;
+
   const context = await getCurrentAccountContext();
 
   if (!context) {
@@ -34,16 +33,19 @@ export default async function SettingsPage({ params }: Props) {
     notFound();
   }
 
+  const username = context.user.username;
+
   const t = await getTranslations("Settings");
 
   const settingsHref = `/${locale}/a/${accountId}/settings`;
-const editProfileHref = `${settingsHref}/profile`;
-const languageHref = `${settingsHref}/language`;
-const privacyHref = `${settingsHref}/privacy`;
-const messagesHref = `${settingsHref}/messages`;
-const notificationsHref = `${settingsHref}/notifications`;
-const sessionsHref = `${settingsHref}/sessions`;
-const homeHref = `/${locale}/a/${accountId}/profile/${username}`;
+  const editProfileHref = `${settingsHref}/profile`;
+  const languageHref = `${settingsHref}/language`;
+  const privacyHref = `${settingsHref}/privacy`;
+  const messagesHref = `${settingsHref}/messages`;
+  const notificationsHref = `${settingsHref}/notifications`;
+  const sessionsHref = `${settingsHref}/sessions`;
+
+  const homeHref = `/${locale}/a/${accountId}/profile/${username}`;
 
   return (
     <main className="min-h-screen bg-background">
