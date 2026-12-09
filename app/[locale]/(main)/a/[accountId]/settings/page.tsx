@@ -16,13 +16,14 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentAccountContext } from "@/lib/session";
 interface Props {
   params: Promise<{
+    username: string;
     locale: string;
     accountId: string;
   }>;
 }
 
 export default async function SettingsPage({ params }: Props) {
-  const { locale, accountId } = await params;
+  const { locale, accountId,username } = await params;
   const context = await getCurrentAccountContext();
 
   if (!context) {
@@ -42,7 +43,7 @@ const privacyHref = `${settingsHref}/privacy`;
 const messagesHref = `${settingsHref}/messages`;
 const notificationsHref = `${settingsHref}/notifications`;
 const sessionsHref = `${settingsHref}/sessions`;
-const homeHref = `/${locale}/a/${accountId}/profile`;
+const homeHref = `/${locale}/a/${accountId}/profile/${username}`;
 
   return (
     <main className="min-h-screen bg-background">

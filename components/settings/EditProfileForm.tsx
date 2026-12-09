@@ -124,7 +124,7 @@ export default function EditProfileForm({
         throw new Error(data.error ?? t("somethingWentWrong"));
       }
 
-      router.push(`/${locale}/a/${accountId}/profile`);
+      router.push(`/${locale}/a/${accountId}/profile/${username}`);
 router.refresh();
     } catch (err: unknown) {
       setError(
