@@ -18,11 +18,12 @@ interface InitialData {
 
 interface Props {
   locale: string;
+  accountId: string;
   username: string;
   initialData: InitialData;
 }
 
-export default function EditProfileForm({ locale, username, initialData }: Props) {
+export default function EditProfileForm({ locale, accountId,username, initialData }: Props) {
   const router = useRouter();
   const [form, setForm] = useState<InitialData>({
     ...initialData,
@@ -87,8 +88,8 @@ export default function EditProfileForm({ locale, username, initialData }: Props
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong");
-
-      router.push(`/${locale}/${username}`);
+      
+      router.push(`/${locale}/a/${accountId}/profile`);
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong");

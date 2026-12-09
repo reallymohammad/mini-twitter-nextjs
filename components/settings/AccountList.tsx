@@ -29,8 +29,10 @@ export default function AccountList({
   removeEndpoint,
 }: AccountListProps) {
   const router = useRouter();
-  const { locale } = useParams<{ locale: string }>();
-
+const { locale, accountId } = useParams<{
+  locale: string;
+  accountId: string;
+}>();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -133,8 +135,9 @@ export default function AccountList({
       <header className="mb-6 flex items-center gap-3">
         <button
           type="button"
-          onClick={() => router.push(`/${locale}/settings/privacy`)}
-          aria-label="Back"
+onClick={() =>
+  router.push(`/${locale}/a/${accountId}/settings/privacy`)
+}          aria-label="Back"
           className="inline-flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-muted"
         >
           <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
@@ -169,7 +172,7 @@ export default function AccountList({
               className="flex items-center gap-3 px-4 py-4"
             >
               <Link
-                href={`/${locale}/profile/${account.username}`}
+href={`/${locale}/${account.username}`}
                 className="flex min-w-0 flex-1 items-center gap-3"
               >
                 {account.avatarUrl ? (
