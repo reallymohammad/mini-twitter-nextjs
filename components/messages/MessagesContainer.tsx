@@ -1,3 +1,4 @@
+//components\messages\MessagesContainer.tsx
 "use client";
 
 import type { ReactNode } from "react";
@@ -11,21 +12,25 @@ interface MessagesContainerProps {
     typeof ConversationList
   >["conversations"];
   locale: string;
+  accountId: string;
 }
 
 export default function MessagesContainer({
   children,
   conversations,
   locale,
+  accountId,
+
 }: MessagesContainerProps) {
   const pathname = usePathname();
 
+  const messagesRoot = `/${locale}/a/${accountId}/messages`;
+
   const isExactMessagesRoot =
-    pathname === `/${locale}/messages` ||
-    pathname === `/${locale}/messages/`;
+    pathname === messagesRoot ||
+    pathname === `${messagesRoot}/`;
 
   const isInConversation = !isExactMessagesRoot;
-
   return (
     <div className="h-[calc(100dvh-64px)] w-full">
       <div className="mx-auto flex h-full w-full max-w-6xl overflow-hidden border-x border-border bg-background">
@@ -39,6 +44,7 @@ export default function MessagesContainer({
             key={JSON.stringify(conversations.map(({ id }) => id))}
             conversations={conversations}
             locale={locale}
+            accountId={accountId}
           />
         </aside>
 

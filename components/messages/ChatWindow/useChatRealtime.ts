@@ -1,3 +1,4 @@
+//components\messages\ChatWindow\useChatRealtime.ts
 "use client";
 
 import {
@@ -52,6 +53,7 @@ interface UseChatRealtimeOptions {
   recipientInitiallyOnline?: boolean;
   initialMessages: InitialMessage[];
   locale: string;
+  accountId: string;
   onMessageReceived: (message: DirectMessagePayload) => void;
 }
 
@@ -120,6 +122,7 @@ export function useChatRealtime({
   recipientInitiallyOnline,
   initialMessages,
   locale,
+  accountId,
   onMessageReceived,
 }: UseChatRealtimeOptions) {
   const router = useRouter();
@@ -1127,9 +1130,7 @@ export function useChatRealtime({
               conversationId
             );
 
-            router.push(
-              `/${locale}/messages`
-            );
+            router.push(`/${locale}/a/${accountId}/messages`);
             router.refresh();
           } catch (error) {
             console.error(
@@ -1139,7 +1140,7 @@ export function useChatRealtime({
           }
         }
       );
-    }, [conversationId, locale, router]);
+    }, [conversationId, locale, accountId, router]);
 
   return {
     messages,

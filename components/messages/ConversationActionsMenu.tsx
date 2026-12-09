@@ -1,3 +1,4 @@
+//components\messages\ConversationActionsMenu.tsx
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +29,7 @@ interface Props {
     username: string;
   } | null;
   locale: string;
+  accountId: string;
   onDelete: () => void | Promise<void>;
   onReportUser?: (userId: string) => void;
   alwaysShowTrigger?: boolean;
@@ -36,6 +38,7 @@ interface Props {
 export default function ConversationActionsMenu({
   user,
   locale,
+  accountId,
   onDelete,
   onReportUser,
   alwaysShowTrigger = false,
@@ -210,7 +213,7 @@ export default function ConversationActionsMenu({
   const actionClass =
     "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:opacity-50";
 
-  const conversationPath = `/${locale}/messages`;
+const conversationPath = `/${locale}/a/${accountId}/messages`;
 
   return (
     <div ref={rootRef} className="relative z-30 shrink-0">

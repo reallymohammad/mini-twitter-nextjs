@@ -42,6 +42,7 @@ interface ConversationItem {
 interface ConversationListProps {
   conversations: ConversationItem[];
   locale?: string;
+  accountId: string;
   onReportUser?: (userId: string) => void;
 }
 
@@ -71,7 +72,8 @@ const badgeConfig: Record<
 
 export default function ConversationList({
   conversations = [],
-  locale,
+  locale, 
+  accountId,
   onReportUser,
 }: ConversationListProps) {
   const t = useTranslations("conversationList");
@@ -142,7 +144,7 @@ export default function ConversationList({
       setConversationToDelete(null);
 
       if (activeConversationId === id) {
-        router.replace(`/${currentLocale}/messages`);
+  router.replace(`/${currentLocale}/a/${accountId}/messages`);
       } else {
         router.refresh();
       }
@@ -222,7 +224,7 @@ export default function ConversationList({
               ? t("imageSent")
               : t("newConversation");
 
-          const href = `/${currentLocale}/messages/${item.id}`;
+const href = `/${currentLocale}/a/${accountId}/messages/${item.id}`;
 
           const conversationLabel = t("openConversationWith", {
             name: displayName,
@@ -358,6 +360,7 @@ export default function ConversationList({
               <ConversationActionsMenu
                 user={user}
                 locale={currentLocale}
+                accountId={accountId}
                 onDelete={() => {
                   setDeleteError(null);
                   setConversationToDelete(item.id);

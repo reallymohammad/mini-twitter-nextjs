@@ -1,3 +1,4 @@
+//components\messages\ChatWindow\ChatWindow.tsx
 "use client";
 
 import {
@@ -40,7 +41,8 @@ interface ChatWindowProps {
   currentUserId: string;
   recipient: Recipient;
   messages: InitialMessage[];
-  locale?: string;
+locale: string;
+  accountId: string;
 }
 
 export default function ChatWindow(props: ChatWindowProps) {
@@ -56,8 +58,9 @@ function ChatWindowContent({
   conversationId,
   currentUserId,
   recipient,
+  locale,
+  accountId,
   messages: initialMessages,
-  locale = "fa",
 }: ChatWindowProps) {
   const t = useTranslations("Settings.Messages");
   const router = useRouter();
@@ -168,14 +171,15 @@ function ChatWindowContent({
     isDeletingConversation,
     handleToggleReaction,
   } = useChatRealtime({
-    conversationId,
-    currentUserId,
-    recipientId: recipient.id,
-    recipientInitiallyOnline: false,
-    initialMessages,
-    locale,
-    onMessageReceived: handleMessageReceived,
-  });
+  conversationId,
+  currentUserId,
+  recipientId: recipient.id,
+  recipientInitiallyOnline: false,
+  initialMessages,
+  locale,
+  accountId,
+  onMessageReceived: handleMessageReceived,
+});
 
   const visibleMessages = useMemo(
     () =>
@@ -385,6 +389,7 @@ function ChatWindowContent({
       <ChatHeader
         recipient={recipient}
         locale={locale}
+        accountId={accountId}
         isRecipientOnline={isRecipientOnline}
         isRecipientTyping={isRecipientTyping}
         onDeleteClick={() => setDeleteModalOpen(true)}

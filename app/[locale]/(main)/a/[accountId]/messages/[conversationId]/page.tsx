@@ -1,29 +1,34 @@
-// app/[locale]/(main)/messages/[conversationId]/page.tsx
 import { notFound } from "next/navigation";
-import ChatWindow from "@/components/messages/ChatWindow/ChatWindow"; 
+import ChatWindow from "@/components/messages/ChatWindow/ChatWindow";
 import { getConversationDetails } from "@/lib/dm/actions";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentAccountContext } from "@/lib/session";
 
 interface PageProps {
   params: Promise<{
     locale: string;
+    accountId: string;
     conversationId: string;
   }>;
 }
 
 export default async function ConversationPage({ params }: PageProps) {
-  const { locale, conversationId } = await params;
-  const [currentUser, data] = await Promise.all([
-    getCurrentUser(),
-    getConversationDetails(conversationId),
-  ]);
+  const { locale, accountId, conversationId } = await params;
 
-  // اگر کاربر لاگین نبود، گفتگو پیدا نشد یا طرف مقابل وجود نداشت
-  if (!currentUser || !data || !data.otherUser) {
+  const currentAccountContext = await getCurrentAccountContext();
+
+  if (
+    !currentAccountContext ||
+    currentAccountContext.deviceAccountId !== accountId
+  ) {
     notFound();
   }
 
-  // شیء گیرنده ۱۰۰٪ غیر نال و هماهنگ با تایپ
+  const data = await getConversationDetails(conversationId);
+
+  if (!data || !data.otherUser) {
+    notFound();
+  }
+
   const recipient = {
     id: data.otherUser.id,
     name: data.otherUser.fullName,
@@ -34,7 +39,7 @@ export default async function ConversationPage({ params }: PageProps) {
   return (
     <ChatWindow
       conversationId={data.id}
-      currentUserId={currentUser.id}
+      currentUserId={currentAccountContext.user.id}
       recipient={recipient}
       messages={data.messages}
       locale={locale}

@@ -1,3 +1,4 @@
+//components\messages\ChatWindow\ChatHeader.tsx
 "use client";
 
 import Link from "next/link";
@@ -14,6 +15,7 @@ export interface ChatHeaderProps {
     image: string | null;
   };
   locale: string;
+  accountId: string;
   isRecipientOnline: boolean;
   isRecipientTyping: boolean;
   onDeleteClick: () => void | Promise<void>;
@@ -23,6 +25,7 @@ export interface ChatHeaderProps {
 export default function ChatHeader({
   recipient,
   locale,
+  accountId,
   isRecipientOnline,
   isRecipientTyping,
   onDeleteClick,
@@ -40,7 +43,7 @@ export default function ChatHeader({
     <header className="z-20 flex items-center justify-between border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
       <div className="flex min-w-0 items-center gap-3">
         <Link
-          href={`/${locale}/messages`}
+href={`/${locale}/a/${accountId}/messages`}
           aria-label={t("back")}
           className="rounded-full p-2 hover:bg-muted md:hidden"
         >
@@ -79,6 +82,7 @@ export default function ChatHeader({
           username: recipient.username,
         }}
         locale={locale}
+        accountId={accountId}
         onDelete={onDeleteClick}
         onReportUser={onReport ? () => onReport() : undefined}
         alwaysShowTrigger
