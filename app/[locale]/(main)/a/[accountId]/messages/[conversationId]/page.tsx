@@ -43,6 +43,8 @@ export default async function ConversationPage({ params }: PageProps) {
       recipient={recipient}
       messages={data.messages}
       locale={locale}
+      accountId={accountId}
+
     />
   );
 }
