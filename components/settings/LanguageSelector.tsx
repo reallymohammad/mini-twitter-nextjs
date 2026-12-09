@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useTransition } from "react";
@@ -11,6 +12,11 @@ import { usePathname, useRouter } from "@/lib/i18n/navigation";
 interface LanguageSelectorProps {
   currentLocale: string;
 }
+
+const nativeLanguageNames: Record<Locale, string> = {
+  en: "English",
+  fa: "فارسی",
+};
 
 export default function LanguageSelector({
   currentLocale,
@@ -40,6 +46,7 @@ export default function LanguageSelector({
             type="button"
             onClick={() => changeLanguage(locale)}
             disabled={isPending || isSelected}
+            aria-pressed={isSelected}
             className={cn(
               "flex w-full items-center justify-between rounded-xl border p-4 text-start transition-colors",
               isSelected
@@ -48,8 +55,14 @@ export default function LanguageSelector({
               (isPending || isSelected) && "cursor-default"
             )}
           >
-            <span className="font-medium">
-              {t(`languageNames.${locale}`)}
+            <span className="flex flex-col items-start gap-1">
+              <span className="font-semibold" lang={locale}>
+                {nativeLanguageNames[locale]}
+              </span>
+
+              <span className="text-xs text-muted-foreground">
+                {t(`languageNames.${locale}`)}
+              </span>
             </span>
 
             {isPending && !isSelected ? (
