@@ -1,4 +1,4 @@
-
+//app\api\auth\me\route.ts
 import { NextResponse } from "next/server";
 import {
   getCurrentUserById,
@@ -56,34 +56,20 @@ function authErrorResponse(
 }
 
 export async function GET() {
-  const startedAt = Date.now();
-
-  function logTiming(step: string) {
-    console.info(
-      `[AUTH/ME] ${step}: ${Date.now() - startedAt}ms`,
-    );
-  }
-
   try {
     const rotation = await rotateActiveSessionIfDue();
-    logTiming("rotateActiveSessionIfDue");
 
     if (rotation.status === "NOT_AUTHENTICATED") {
-      logTiming("Finished: not authenticated");
       return authErrorResponse(rotation.auth.status);
     }
 
     const auth = await resolveActiveSession();
-    logTiming("resolveActiveSession");
 
     if (auth.status !== "AUTHENTICATED") {
-      logTiming(`Finished: ${auth.status}`);
       return authErrorResponse(auth.status);
     }
 
     if (!auth.session.deviceAccountId) {
-      logTiming("Finished: device account unavailable");
-
       return jsonNoStore(
         {
           user: null,
@@ -96,18 +82,13 @@ export async function GET() {
     const user = await getCurrentUserById(
       auth.session.userId,
     );
-    logTiming("getCurrentUserById");
 
     if (!user) {
-      logTiming("Finished: user not found");
-
       return jsonNoStore(
         { user: null },
         { status: 401 },
       );
     }
-
-    logTiming("Finished: success");
 
     return jsonNoStore({
       user: toSafeUser(user),
@@ -116,8 +97,6 @@ export async function GET() {
       slot: auth.session.slot,
     });
   } catch (error) {
-    logTiming("Finished: error");
-
     if (
       error instanceof FamilyRevocationLockError ||
       error instanceof SessionInfrastructureError

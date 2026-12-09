@@ -1,3 +1,4 @@
+//components\profile\BlockedProfileState.tsx
 "use client";
 
 import { useState, useTransition } from "react";
@@ -6,6 +7,8 @@ import { Loader2 } from "lucide-react";
 
 type Props = {
   locale: string;
+  accountId?: string;
+
   kind: "blocked-by-me" | "blocked-me";
   user: {
     id: string;
@@ -50,6 +53,7 @@ const copyByLocale = {
 
 export default function BlockedProfileState({
   locale,
+  accountId,
   kind,
   user,
   onUnblockSuccess,

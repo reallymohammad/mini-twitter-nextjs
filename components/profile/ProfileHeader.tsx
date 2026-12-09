@@ -1,4 +1,4 @@
-
+//components\profile\ProfileHeader.tsx
 "use client";
 
 import {
@@ -57,6 +57,7 @@ interface Props {
   followStatus: "PENDING" | "ACCEPTED" | null;
   currentUserId?: string;
   locale: string;
+accountId?: string;
   hasBlockedThem: boolean;
   isBlockedByThem: boolean;
   isMutedByMe: boolean;
@@ -300,6 +301,7 @@ export default function ProfileHeader({
   followStatus,
   currentUserId,
   locale,
+  accountId,
   hasBlockedThem,
   isBlockedByThem,
   isMutedByMe,
@@ -453,7 +455,11 @@ export default function ProfileHeader({
   return (
     <div className="contents">
       <div className="sticky top-0 z-20 flex h-14 items-center gap-0 border-b border-border bg-background/80 px-4 backdrop-blur-md">
-        <ProfileBackButton locale={locale} isOwner={isOwner} />
+        <ProfileBackButton 
+          locale={locale} 
+          isOwner={isOwner} 
+          accountId={accountId}
+        />
 
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1">
@@ -506,15 +512,19 @@ export default function ProfileHeader({
           </div>
 
           <div className="flex items-center gap-2">
-            {isOwner ? (
-              <button
-                type="button"
-                onClick={() => router.push(`/${locale}/settings/profile`)}
-                className="rounded-full border border-border px-4 py-1.5 text-sm font-medium transition-colors hover:bg-muted"
-              >
-                Edit profile
-              </button>
-            ) : currentUserId ? (
+           {isOwner ? (
+  accountId ? (
+    <button
+      type="button"
+      onClick={() =>
+        router.push(`/${locale}/a/${accountId}/settings/profile`)
+      }
+      className="rounded-full border border-border px-4 py-1.5 text-sm font-medium transition-colors hover:bg-muted"
+    >
+      Edit profile
+    </button>
+  ) : null
+) : currentUserId ? (
               <>
                 <div ref={menuRef} className="relative">
                   <button
@@ -611,6 +621,8 @@ export default function ProfileHeader({
                         recipientUserId={user.id}
                         locale={locale}
                         username={user.username}
+                        accountId={accountId}
+
                       />
                     )}
 

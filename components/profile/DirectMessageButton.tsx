@@ -1,3 +1,4 @@
+//components\profile\DirectMessageButton.tsx
 "use client";
 
 import { useTransition } from "react";
@@ -8,12 +9,14 @@ import { startDirectConversation } from "@/lib/dm/actions";
 interface DirectMessageButtonProps {
   recipientUserId: string;
   locale: string;
+  accountId?: string;
   username: string;
 }
 
 export default function DirectMessageButton({
   recipientUserId,
   locale,
+  accountId,
   username,
 }: DirectMessageButtonProps) {
   const router = useRouter();
@@ -24,7 +27,7 @@ export default function DirectMessageButton({
       try {
         const result = await startDirectConversation(recipientUserId);
         if (result?.conversationId) {
-          router.push(`/${locale}/messages/${result.conversationId}`);
+          router.push(`/${locale}/a/${accountId}/messages/${result.conversationId}`);
         }
       } catch (error: unknown) {
         const message =

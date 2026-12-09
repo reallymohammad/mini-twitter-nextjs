@@ -1,3 +1,4 @@
+//components\profile\ProfileTabs.tsx
 import Link from "next/link";
 import { PostWithRelations } from "@/lib/types/post";
 import PostCard from "@/components/post/PostCard";
@@ -11,6 +12,7 @@ const TABS = [
 interface Props {
   username: string;
   locale: string;
+  accountId?: string;
   activeTab: string;
   posts: (PostWithRelations & {
     repostedByName?: string;
@@ -22,6 +24,7 @@ interface Props {
 export default function ProfileTabs({
   username,
   locale,
+  accountId,
   activeTab,
   posts,
   currentUserId,
@@ -32,7 +35,11 @@ export default function ProfileTabs({
         {TABS.map((tab) => (
           <Link
             key={tab.key}
-            href={`/${locale}/${username}?tab=${tab.key}`}
+            href={
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${encodeURIComponent(username)}?tab=${tab.key}`
+    : `/${locale}/${encodeURIComponent(username)}?tab=${tab.key}`
+}
             className={`flex-1 py-3 text-center text-sm font-medium transition-colors hover:bg-muted/40 ${
               activeTab === tab.key
                 ? "border-b-2 border-indigo-500 text-foreground"
