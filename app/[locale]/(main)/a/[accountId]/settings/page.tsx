@@ -42,7 +42,7 @@ const privacyHref = `${settingsHref}/privacy`;
 const messagesHref = `${settingsHref}/messages`;
 const notificationsHref = `${settingsHref}/notifications`;
 const sessionsHref = `${settingsHref}/sessions`;
-const homeHref = `/${locale}`;
+const homeHref = `/${locale}/a/${accountId}/profile`;
 
   return (
     <main className="min-h-screen bg-background">
