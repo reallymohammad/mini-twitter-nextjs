@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowLeft,
@@ -46,7 +47,7 @@ const filterOptions: ReadonlyArray<{
   { value: "VERIFIED", label: "filters.verified" },
   { value: "NONE", label: "filters.none" },
 ];
-
+const { accountId } = useParams<{ accountId: string }>();
 const items = [
   {
     key: "notifyLikesFilter",
@@ -185,7 +186,7 @@ export default function NotificationSettingsPage() {
     <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
       <div className="mb-8">
         <Link
-          href={`/${locale}/settings`}
+          href={`/${locale}/a/${accountId}/settings`}
           aria-label={tSettings("back")}
           className="mb-4 inline-flex size-10 items-center justify-center rounded-full border border-border transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
         >

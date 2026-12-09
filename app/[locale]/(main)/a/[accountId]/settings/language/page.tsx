@@ -1,23 +1,28 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getCurrentAccountContext } from "@/lib/session";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft, Languages } from "lucide-react";
 
-import { getCurrentUser } from "@/lib/session";
 import LanguageSelector from "@/components/settings/LanguageSelector";
 
 interface Props {
-  params: Promise<{ locale: string }>;
+  params: Promise<{ locale: string; accountId: string }>;
 }
 
 export default async function LanguageSettingsPage({ params }: Props) {
-  const { locale } = await params;
-  const user = await getCurrentUser();
+  const { locale, accountId } = await params;
 
-  if (!user) redirect(`/${locale}/signin`);
+  const user = await getCurrentAccountContext();
+
+  if (!user) redirect(`/${locale}/login`);
+
+  if (user.deviceAccountId !== accountId) {
+    notFound();
+  }
 
   const t = await getTranslations("Settings.Language");
-  const settingsHref = `/${locale}/settings`;
+  const settingsHref = `/${locale}/a/${accountId}/settings`;
 
   return (
     <main className="min-h-screen bg-background">

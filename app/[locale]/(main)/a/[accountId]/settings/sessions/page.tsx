@@ -1,7 +1,7 @@
 //app\[locale]\(main)\a\[accountId]\settings\sessions\page.tsx
 
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft, MonitorSmartphone } from "lucide-react";
 
@@ -20,6 +20,7 @@ import SessionsClient from "./SessionsClient";
 interface Props {
   params: Promise<{
     locale: string;
+    accountId: string;
   }>;
 }
 
@@ -30,63 +31,34 @@ type ConnectedAccount = {
   isActive: boolean;
 };
 
+
 type PageStatus = "CONFLICT" | "ROTATION" | "TEMPORARY_ERROR";
 
-function getStatusMessage(
-  locale: string,
-  status: PageStatus,
-): string {
-  if (locale === "fa") {
-    switch (status) {
-      case "CONFLICT":
-        return "برای این حساب چند نشست معتبر روی همین دستگاه شناسایی شده است. برای حفظ امنیت، اطلاعات نشست‌ها فعلاً نمایش داده نمی‌شود.";
-      case "ROTATION":
-        return "نشست شما در حال به‌روزرسانی است. چند لحظه دیگر دوباره تلاش کنید.";
-      default:
-        return "در حال حاضر سرویس نشست‌ها موقتاً در دسترس نیست. لطفاً دوباره تلاش کنید.";
-    }
-  }
-
-  if (locale === "ar") {
-    switch (status) {
-      case "CONFLICT":
-        return "تم اكتشاف عدة جلسات صالحة لهذا الحساب على هذا الجهاز. لن يتم عرض معلومات الجلسات مؤقتًا حفاظًا على الأمان.";
-      case "ROTATION":
-        return "يتم تحديث جلستك حاليًا. يرجى المحاولة مرة أخرى بعد لحظات.";
-      default:
-        return "خدمة الجلسات غير متاحة مؤقتًا. يرجى المحاولة مرة أخرى.";
-    }
-  }
-
-  switch (status) {
-    case "CONFLICT":
-      return "Multiple valid sessions for this account were detected on this device. Session details are hidden for security.";
-    case "ROTATION":
-      return "Your session is being refreshed. Please try again in a moment.";
-    default:
-      return "The sessions service is temporarily unavailable. Please try again.";
-  }
-}
-
 function StatusMessage({
-  locale,
   status,
+  t,
 }: {
-  locale: string;
   status: PageStatus;
+  t: (key: string) => string;
 }) {
+  const messageKey = {
+    CONFLICT: "status.conflict",
+    ROTATION: "status.rotation",
+    TEMPORARY_ERROR: "status.temporaryError",
+  }[status];
+
   return (
     <div
       role="status"
       className="rounded-2xl border border-border bg-card px-4 py-5 text-sm leading-7 text-muted-foreground"
     >
-      {getStatusMessage(locale, status)}
+      {t(messageKey)}
     </div>
   );
 }
 
 export default async function SessionsPage({ params }: Props) {
-  const { locale } = await params;
+  const { locale, accountId } = await params;
   const t = await getTranslations("Settings.Sessions");
 
   let auth;
@@ -101,7 +73,7 @@ export default async function SessionsPage({ params }: Props) {
             <header className="mb-6">
               <h1 className="text-lg font-bold">{t("title")}</h1>
             </header>
-            <StatusMessage locale={locale} status="TEMPORARY_ERROR" />
+            <StatusMessage status="TEMPORARY_ERROR" t={t} />
           </div>
         </main>
       );
@@ -112,9 +84,8 @@ export default async function SessionsPage({ params }: Props) {
 
   switch (auth.status) {
     case "UNAUTHENTICATED":
-    case "REAUTH_REQUIRED":
-      redirect(`/${locale}/signin`);
-
+case "REAUTH_REQUIRED":
+  redirect(`/${locale}/login`);
     case "INSTALLATION_CONFLICT":
       return (
         <main className="min-h-screen bg-background">
@@ -122,7 +93,7 @@ export default async function SessionsPage({ params }: Props) {
             <header className="mb-6">
               <h1 className="text-lg font-bold">{t("title")}</h1>
             </header>
-            <StatusMessage locale={locale} status="CONFLICT" />
+            <StatusMessage status="CONFLICT" t={t} />
           </div>
         </main>
       );
@@ -134,7 +105,7 @@ export default async function SessionsPage({ params }: Props) {
             <header className="mb-6">
               <h1 className="text-lg font-bold">{t("title")}</h1>
             </header>
-            <StatusMessage locale={locale} status="ROTATION" />
+            <StatusMessage status="ROTATION" t={t} />
           </div>
         </main>
       );
@@ -144,7 +115,12 @@ export default async function SessionsPage({ params }: Props) {
   }
 
   const activeSession = auth.session;
-  const settingsHref = `/${locale}/settings`;
+
+if (activeSession.deviceAccountId !== accountId) {
+  notFound();
+}
+
+const settingsHref = `/${locale}/a/${accountId}/settings`;
   const now = new Date();
 
   const currentUser = await prisma.user.findFirst({
@@ -158,7 +134,7 @@ export default async function SessionsPage({ params }: Props) {
   });
 
   if (!currentUser) {
-    redirect(`/${locale}/signin`);
+    redirect(`/${locale}/login`);
   }
 
   const [

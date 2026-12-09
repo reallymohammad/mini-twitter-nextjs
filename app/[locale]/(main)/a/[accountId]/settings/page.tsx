@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import {
   ArrowLeft,
@@ -13,26 +12,37 @@ import {
 } from "lucide-react";
 
 import { getCurrentUser } from "@/lib/session";
-
+import { notFound, redirect } from "next/navigation";
+import { getCurrentAccountContext } from "@/lib/session";
 interface Props {
-  params: Promise<{ locale: string }>;
+  params: Promise<{
+    locale: string;
+    accountId: string;
+  }>;
 }
 
 export default async function SettingsPage({ params }: Props) {
-  const { locale } = await params;
-  const user = await getCurrentUser();
+  const { locale, accountId } = await params;
+  const context = await getCurrentAccountContext();
 
-  if (!user) redirect(`/${locale}/signin`);
+  if (!context) {
+    redirect(`/${locale}/login`);
+  }
+
+  if (context.deviceAccountId !== accountId) {
+    notFound();
+  }
 
   const t = await getTranslations("Settings");
 
-  const editProfileHref = `/${locale}/settings/profile`;
-  const languageHref = `/${locale}/settings/language`;
-  const privacyHref = `/${locale}/settings/privacy`;
-  const messagesHref = `/${locale}/settings/messages`;
-  const notificationsHref = `/${locale}/settings/notifications`;
-  const sessionsHref = `/${locale}/settings/sessions`;
-  const homeHref = `/${locale}/home`;
+  const settingsHref = `/${locale}/a/${accountId}/settings`;
+const editProfileHref = `${settingsHref}/profile`;
+const languageHref = `${settingsHref}/language`;
+const privacyHref = `${settingsHref}/privacy`;
+const messagesHref = `${settingsHref}/messages`;
+const notificationsHref = `${settingsHref}/notifications`;
+const sessionsHref = `${settingsHref}/sessions`;
+const homeHref = `/${locale}`;
 
   return (
     <main className="min-h-screen bg-background">

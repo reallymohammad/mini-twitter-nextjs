@@ -337,7 +337,12 @@
       "showAllHistory": "Show all ({count})",
       "securitySettings": "Security settings",
   "loginAlerts": "Login alerts",
-  "loginAlertsDescription": "Save your preference for future login alerts. Email alerts are not active yet."
+  "loginAlertsDescription": "Save your preference for future login alerts. Email alerts are not active yet.",
+  "status": {
+  "conflict": "Multiple valid sessions for this account were detected on this device. Session details are hidden for security.",
+  "rotation": "Your session is being refreshed. Please try again in a moment.",
+  "temporaryError": "The sessions service is temporarily unavailable. Please try again."
+}
     }
 },
  "conversationList": {

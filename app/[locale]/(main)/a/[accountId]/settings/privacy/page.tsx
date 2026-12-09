@@ -7,19 +7,22 @@ import { getCurrentUser } from "@/lib/session";
 import PrivacySettingsForm from "@/components/settings/PrivacySettingsForm";
 
 interface Props {
-  params: Promise<{ locale: string }>;
+  params: Promise<{
+    locale: string;
+    accountId: string;
+  }>;
 }
 
 export default async function PrivacySettingsPage({ params }: Props) {
-  const { locale } = await params;
+  const { locale, accountId } = await params;
   const user = await getCurrentUser();
 
   if (!user) redirect(`/${locale}/signin`);
 
   const t = await getTranslations("Settings.Privacy");
-  const settingsHref = `/${locale}/settings`;
-  const mutedHref = `/${locale}/settings/muted`;
-  const blockedHref = `/${locale}/settings/blocked`;
+  const settingsHref = `/${locale}/a/${accountId}/settings`;
+const mutedHref = `${settingsHref}/muted`;
+const blockedHref = `${settingsHref}/blocked`;
 
   return (
     <main className="min-h-screen bg-background">
