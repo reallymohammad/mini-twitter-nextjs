@@ -587,10 +587,7 @@ export function useChatRealtime({
   const handleMarkAsRead = useCallback(
     async () => {
       try {
-        const result = await markConversationAsRead(
-          conversationId,
-          currentUserId
-        );
+        const result = await markConversationAsRead(conversationId);
 
         // اگر کاربر رسید را خاموش کرده باشد (result === null)، نوتیس ارسال نمی‌شود
         if (!result || !result.lastReadAt) {

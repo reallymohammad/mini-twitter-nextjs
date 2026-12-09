@@ -1,39 +1,45 @@
-// lib/dm/actions/markAsRead.ts
+
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireCurrentUserId } from "./helpers";
 
-export async function markConversationAsRead(
-  conversationId: string,
-  userId: string
-) {
-  if (!conversationId || !userId) return null;
+export async function markConversationAsRead(conversationId: string) {
+  if (!conversationId) return null;
 
-  // ۱. بررسی تنظیمات کاربر لاگین‌شده
+  // هویت کاربر را از نشست معتبر سمت سرور دریافت می‌کنیم
+  const userId = await requireCurrentUserId();
+
+  // بررسی تنظیمات رسید خواندن
   const settings = await prisma.userSettings.findUnique({
     where: { userId },
     select: { showReadReceipts: true },
   });
 
-  // اگر خاموش کرده باشد، هیچ تاریخی ثبت نمی‌کنیم و null برمی‌گردانیم
-  if (!settings?.showReadReceipts) {
+  // اگر صراحتاً خاموش باشد، رسید ارسال نمی‌شود
+  // نبودن رکورد تنظیمات یعنی مقدار پیش‌فرض true
+  if (settings?.showReadReceipts === false) {
     return null;
   }
 
   const now = new Date();
 
-  // ۲. به‌روزرسانی lastReadAt فقط برای همین کاربر
-  const updated = await prisma.userConversation.update({
+  // فقط گفتگوی متعلق به کاربر و حذف‌نشده به‌روزرسانی می‌شود
+  const updated = await prisma.userConversation.updateMany({
     where: {
-      userId_conversationId: {
-        userId,
-        conversationId,
-      },
+      userId,
+      conversationId,
+      isDeleted: false,
     },
     data: {
       lastReadAt: now,
     },
   });
 
-  return { lastReadAt: updated.lastReadAt ?? now };
+  // اگر کاربر عضو این گفتگو نباشد یا گفتگو حذف شده باشد
+  if (updated.count === 0) {
+    return null;
+  }
+
+  return { lastReadAt: now };
 }
