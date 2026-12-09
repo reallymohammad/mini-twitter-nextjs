@@ -1,4 +1,5 @@
 
+//app\[locale]\(main)\a\[accountId]\messages\layout.tsx
 import { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getConversations } from "@/lib/dm/actions";
