@@ -1,51 +1,35 @@
-//app\[locale]\(main)\a\[accountId]\messages\[conversationId]\page.tsx
-import { notFound } from "next/navigation";
-import ChatWindow from "@/components/messages/ChatWindow/ChatWindow";
-import { getConversationDetails } from "@/lib/dm/actions";
-import { getCurrentAccountContext } from "@/lib/session";
 
-interface PageProps {
+import { getTranslations } from "next-intl/server";
+
+interface MessagesPageProps {
   params: Promise<{
     locale: string;
     accountId: string;
-    conversationId: string;
   }>;
 }
 
-export default async function ConversationPage({ params }: PageProps) {
-  const { locale, accountId, conversationId } = await params;
-
-  const currentAccountContext = await getCurrentAccountContext();
-
-  if (
-    !currentAccountContext ||
-    currentAccountContext.deviceAccountId !== accountId
-  ) {
-    notFound();
-  }
-
-  const data = await getConversationDetails(conversationId);
-
-  if (!data || !data.otherUser) {
-    notFound();
-  }
-
-  const recipient = {
-    id: data.otherUser.id,
-    name: data.otherUser.fullName,
-    username: data.otherUser.username,
-    image: data.otherUser.avatarUrl,
-  };
+export default async function MessagesPage({
+  params,
+}: MessagesPageProps) {
+  const { locale } = await params;
+  const t = await getTranslations({
+    locale,
+    namespace: "messagesEmpty",
+  });
 
   return (
-    <ChatWindow
-      conversationId={data.id}
-      currentUserId={currentAccountContext.user.id}
-      recipient={recipient}
-      messages={data.messages}
-      locale={locale}
-      accountId={accountId}
+    <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+        <span className="text-3xl">✉️</span>
+      </div>
 
-    />
+      <h2 className="text-xl font-semibold">
+        {t("title")}
+      </h2>
+
+      <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+        {t("description")}
+      </p>
+    </div>
   );
 }
