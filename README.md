@@ -1,36 +1,106 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Y — A New Space to Connect 🌍
 
-## Getting Started
+Y is a multilingual social platform designed to bring people together, help them share ideas, and connect with communities around the world.
 
-First, run the development server:
+Built with modern web technologies, Y aims to provide a simple and accessible social experience for people across different languages and cultures.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+**Status:** Open Beta — Active Development
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## ✨ Features
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Social Profiles** — Create and customize your personal profile.
+- **Posts & Interactions** — Share thoughts and interact with other users.
+- **Follow System** — Follow other users and manage your connections.
+- **Private Accounts** — Control who can access your content through follow requests.
+- **Real-time Direct Messaging** — Communicate with other users through direct messages.
+- **Message Reactions** — React to messages using emojis.
+- **Multilingual Support** — Available in English, Persian, Arabic, Spanish, Turkish, and French.
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## 🛠️ Tech Stack
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Y is built using the following technologies:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Framework:** Next.js (App Router)
+- **Language:** TypeScript
+- **Database:** PostgreSQL
+- **ORM:** Prisma
+- **Backend & Database Hosting:** Supabase
+- **Styling:** Tailwind CSS
+- **UI Components:** shadcn/ui
+- **Real-time Communication:** Supabase Realtime
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 🚀 Getting Started
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Follow these steps to run the project locally.
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- Node.js
+- npm, pnpm, yarn, or bun
+- A PostgreSQL database
+
+### Installation
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/reallymohammad/mini-twitter-nextjs.git
+   ```
+
+2. Navigate to the project directory:
+
+   ```bash
+   cd mini-twitter
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+4. Configure the environment variables required by the application.
+
+5. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+6. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+---
+
+## 📁 Project Status
+
+Y is currently in open beta and under active development.
+
+The project is continuously evolving, with ongoing improvements to its features, performance, security, and user experience.
+
+---
+
+## 👨‍💻 Developer
+
+**Mohammad Amiri**
+
+Full-Stack Software Engineer
+
+---
+
+## 📄 License
+
+This project is proprietary software.
+
+Copyright © 2026 Mohammad Amiri. All Rights Reserved.
+
+Unauthorized copying, modification, distribution, or commercial use of this project's source code is prohibited without prior written permission.
+
+See the [LICENSE](./LICENSE) file for details.
