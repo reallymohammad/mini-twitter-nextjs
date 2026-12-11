@@ -332,10 +332,14 @@
       "noOtherSessions": "No active sessions found.",
       "noConnectedAccounts": "No other accounts connected on this device.",
       "removeAccount": "Remove account from this device",
+      "accountPassword": "Enter this account's password",
+"confirmRemoveAccount": "Confirm removal",
+"cancel": "Cancel",
       "noHistory": "No login history found yet.",
       "errorMessage": "Operation failed. Please refresh the page and try again.",
       "showAllHistory": "Show all ({count})",
       "securitySettings": "Security settings",
+      
   "loginAlerts": "Login alerts",
   "loginAlertsDescription": "Save your preference for future login alerts. Email alerts are not active yet.",
   "status": {

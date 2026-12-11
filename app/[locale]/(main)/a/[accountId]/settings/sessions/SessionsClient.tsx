@@ -15,6 +15,7 @@ import {
 
 import {
   removeAccountFromDevice,
+  removeLoggedOutAccountFromDevice,
   revokeAllOtherSessions,
   revokeSession,
   setLoginAlerts,
@@ -26,7 +27,9 @@ type ConnectedAccount = {
   id: string;
   username: string;
   fullName: string | null;
+  slot: string;
   isActive: boolean;
+  hasValidSession: boolean;
 };
 
 type SessionItem = {
@@ -74,6 +77,8 @@ export default function SessionsClient({
   const [error, setError] = useState<string | null>(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [loginAlerts, setLoginAlertsState] = useState(initialLoginAlerts);
+  const [passwordAccountId, setPasswordAccountId] = useState<string | null>(null);
+  const [removalPassword, setRemovalPassword] = useState("");
 
   useEffect(() => {
     setLoginAlertsState(initialLoginAlerts);
@@ -120,6 +125,36 @@ export default function SessionsClient({
       setBusyKey(null);
     }
   }
+
+async function handleLoggedOutAccountRemoval(
+  account: ConnectedAccount,
+): Promise<void> {
+  if (isBusy || !removalPassword) {
+    return;
+  }
+
+  setBusyKey(`account:${account.id}`);
+  setError(null);
+
+  try {
+    await removeLoggedOutAccountFromDevice(
+      account.id,
+      account.slot,
+      removalPassword,
+      locale,
+    );
+
+    setRemovalPassword("");
+    setPasswordAccountId(null);
+
+    router.refresh();
+  } catch {
+    setError(t("errorMessage"));
+  } finally {
+    setRemovalPassword("");
+    setBusyKey(null);
+  }
+}
 
   async function handleLoginAlertsChange(): Promise<void> {
     if (isBusy) {
@@ -202,36 +237,90 @@ export default function SessionsClient({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center justify-end self-end sm:self-auto">
-                      {account.isActive ? (
-                        <span className="rounded-full bg-green-500/10 px-3 py-1.5 text-xs font-semibold text-green-600 dark:text-green-400">
-                          {t("active")}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          title={t("removeAccount")}
-                          aria-label={t("removeAccount")}
-                          disabled={isBusy}
-                          onClick={() =>
-                            runAction(`account:${account.id}`, () =>
-                              removeAccountFromDevice(account.id, locale),
-                            )
-                          }
-                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
-                        >
-                          {accountBusy ? (
-                            <LoaderCircle
-                              size={18}
-                              className="animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <LogOut size={18} aria-hidden="true" />
-                          )}
-                        </button>
-                      )}
-                    </div>
+                    <div className="flex w-full shrink-0 flex-col items-stretch gap-2 sm:w-auto sm:items-end">
+  {account.isActive ? (
+    <span className="self-end rounded-full bg-green-500/10 px-3 py-1.5 text-xs font-semibold text-green-600 dark:text-green-400">
+      {t("active")}
+    </span>
+  ) : account.hasValidSession ? (
+    <button
+      type="button"
+      title={t("removeAccount")}
+      aria-label={t("removeAccount")}
+      disabled={isBusy}
+      onClick={() =>
+        runAction(`account:${account.id}`, () =>
+          removeAccountFromDevice(account.id, locale),
+        )
+      }
+      className="inline-flex min-h-11 min-w-11 items-center justify-center self-end rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+    >
+      {accountBusy ? (
+        <LoaderCircle
+          size={18}
+          className="animate-spin"
+          aria-hidden="true"
+        />
+      ) : (
+        <LogOut size={18} aria-hidden="true" />
+      )}
+    </button>
+  ) : passwordAccountId === account.id ? (
+    <div className="flex w-full flex-col gap-2 sm:w-64">
+      <input
+        type="password"
+        value={removalPassword}
+        onChange={(event) => setRemovalPassword(event.target.value)}
+        autoComplete="current-password"
+        disabled={isBusy}
+        placeholder={t("accountPassword")}
+        aria-label={t("accountPassword")}
+        className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+      />
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={isBusy || removalPassword.length === 0}
+          onClick={() => handleLoggedOutAccountRemoval(account)}
+          className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-3 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {accountBusy && (
+            <LoaderCircle size={16} className="animate-spin" />
+          )}
+          {t("confirmRemoveAccount")}
+        </button>
+
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => {
+            setPasswordAccountId(null);
+            setRemovalPassword("");
+          }}
+          className="min-h-10 rounded-xl border border-border px-3 text-sm transition-colors hover:bg-muted disabled:opacity-50"
+        >
+          {t("cancel")}
+        </button>
+      </div>
+    </div>
+  ) : (
+    <button
+      type="button"
+      title={t("removeAccount")}
+      aria-label={t("removeAccount")}
+      disabled={isBusy}
+      onClick={() => {
+        setRemovalPassword("");
+        setPasswordAccountId(account.id);
+        setError(null);
+      }}
+      className="inline-flex min-h-11 min-w-11 items-center justify-center self-end rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+    >
+      <LogOut size={18} aria-hidden="true" />
+    </button>
+  )}
+</div>
                   </div>
                 );
               })}

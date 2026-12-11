@@ -208,6 +208,12 @@ export async function listInstallationAccounts(
       userId: true,
       slot: true,
       createdAt: true,
+      user: {
+        select: {
+          username: true,
+          fullName: true,
+        },
+      },
     },
   });
 }

@@ -1,3 +1,4 @@
+//app\api\auth\accounts\[userId]\route.ts
 import { NextResponse } from "next/server";
 import {
   listInstallationAccounts,
@@ -53,9 +54,16 @@ export async function DELETE(
       return NextResponse.json({ success: true });
     }
 
-    await removeDeviceAccount(target.slot);
+   const removed = await removeDeviceAccount(target.slot);
 
-    return NextResponse.json({ success: true });
+if (!removed) {
+  return NextResponse.json(
+    { error: "Unable to remove this account. Its session may no longer be valid." },
+    { status: 409 },
+  );
+}
+
+return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof FamilyRevocationLockError) {
       return NextResponse.json(

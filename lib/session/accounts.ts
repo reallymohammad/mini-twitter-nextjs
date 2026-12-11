@@ -4,12 +4,14 @@ import { AuthEventType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 import {
+  ACCOUNT_SLOTS,
   MAX_PASSWORD_INPUT_LENGTH,
   USER_ID_PATTERN,
   isAccountSlot,
 } from "./constants";
 
 import {
+  clearActiveSlot,
   clearAllInstallationCookies,
   clearSessionTokenForSlot,
   getActiveSlot,
@@ -45,8 +47,14 @@ import type {
  * authoritative and a cookie that could not be cleared is evaluated
  * (and cleaned up) again on the next request.
  *
- * The active-slot pointer is NOT cleared by account removal or
- * logout (decision). A pointer without a slot token is harmless: it
+ *  * Account removal preserves the active-slot pointer when an
+ * inactive account is removed. When the active account is removed,
+ * a remaining valid account is activated if possible; otherwise
+ * the active-slot pointer is cleared.
+ *
+ * Logout preserves the active-slot pointer. A pointer without a
+ * slot token is harmless: it resolves to UNAUTHENTICATED and is
+ * cleaned up by resolveActiveSession().
  * resolves to UNAUTHENTICATED and is cleaned up by
  * resolveActiveSession(). It never falls back to another account.
  * Login and add-account flows must set the pointer explicitly with
@@ -64,6 +72,7 @@ type SlotSession = {
 
 export type RemoveLoggedOutDeviceAccountInput = {
   proof: unknown;
+  installationId: unknown;
   userId: unknown;
   slot: unknown;
   password: unknown;
@@ -384,8 +393,9 @@ export async function logoutCurrentAccount(
  *   cannot authorize this.
  * - All Sessions of the DeviceAccount are revoked centrally.
  * - Only that DeviceAccount is deleted; other slots are untouched.
- * - The active-slot pointer is intentionally NOT cleared.
- */
+ * - If the removed account was active, another valid account is
+ *   activated when available; otherwise the active pointer is cleared. */
+
 export async function removeDeviceAccount(
   slot: AccountSlot,
   now: Date = new Date(),
@@ -394,6 +404,7 @@ export async function removeDeviceAccount(
     return false;
   }
 
+  const activeSlot = await getActiveSlot();
   const slotSession = await getSessionForSlot(slot, now);
 
   if (!slotSession) {
@@ -418,7 +429,6 @@ export async function removeDeviceAccount(
     const revoked = await revokeSessionRows(
       {
         deviceAccountId: deviceAccount.id,
-        userId: current.userId,
       },
       "ACCOUNT_REMOVED",
       now,
@@ -452,19 +462,57 @@ export async function removeDeviceAccount(
 
   await clearSlotCredentialsBestEffort(slot);
 
+  // Only select a replacement when the removed account was active.
+  if (activeSlot === slot) {
+    let activated = false;
+
+    for (const candidateSlot of ACCOUNT_SLOTS) {
+      if (candidateSlot === slot) {
+        continue;
+      }
+
+      try {
+        if (await switchAccount(candidateSlot, now)) {
+          activated = true;
+          break;
+        }
+      } catch (error) {
+        console.error(
+          "Failed to activate replacement account:",
+          error,
+        );
+      }
+    }
+
+    if (!activated) {
+      try {
+        await clearActiveSlot();
+      } catch (error) {
+        console.error(
+          "Failed to clear active slot after account removal:",
+          error,
+        );
+      }
+    }
+  }
+
   return true;
 }
+
 
 // --------------------------------------------------
 // REMOVE LOGGED-OUT ACCOUNT FROM INSTALLATION
 // --------------------------------------------------
 
+
 type ParsedRemoveInput = {
   proof: string;
+  installationId: string;
   userId: string;
   slot: AccountSlot;
   password: string;
 };
+
 
 function parseRemoveLoggedOutInput(
   input: RemoveLoggedOutDeviceAccountInput,
@@ -473,9 +521,17 @@ function parseRemoveLoggedOutInput(
     return null;
   }
 
-  const { proof, userId, slot, password } = input;
+  const { proof, installationId, userId, slot, password } = input;
 
   if (!isWellFormedInstallationProof(proof)) {
+    return null;
+  }
+
+  // Validate Installation ID after Proof validation.
+  if (
+    typeof installationId !== "string" ||
+    installationId.trim().length === 0
+  ) {
     return null;
   }
 
@@ -499,8 +555,15 @@ function parseRemoveLoggedOutInput(
     return null;
   }
 
-  return { proof, userId, slot, password };
+  return {
+    proof,
+    installationId,
+    userId,
+    slot,
+    password,
+  };
 }
+
 
 type RemoveOutcome =
   | { kind: "REMOVED" }
@@ -544,13 +607,20 @@ export async function removeLoggedOutDeviceAccount(
     return { removed: false, reason: "INVALID_INPUT" };
   }
 
-  const { proof, userId, slot, password } = parsed;
+  const {
+    proof,
+    installationId: expectedInstallationId,
+    userId,
+    slot,
+    password,
+  } = parsed;
 
   const proofHash = hashInstallationProof(proof);
 
   const outcome: RemoveOutcome = await prisma.$transaction(
     async (tx): Promise<RemoveOutcome> => {
-      // 1. Installation (the Proof is validated in this transaction)
+      // 1. Installation (the Proof and Installation ID
+      // are validated together in this transaction).
       const installationRows = await tx.$queryRaw<
         Array<{ id: string }>
       >(
@@ -558,7 +628,8 @@ export async function removeLoggedOutDeviceAccount(
           SELECT "id"
           FROM "ClientInstallation"
           WHERE
-            "proofHash" = ${proofHash}
+            "id" = ${expectedInstallationId}
+            AND "proofHash" = ${proofHash}
             AND "revokedAt" IS NULL
           FOR UPDATE
         `,
@@ -624,8 +695,7 @@ export async function removeLoggedOutDeviceAccount(
         return { kind: "NOT_ELIGIBLE" };
       }
 
-      // The account must be logged out: refuse before spending
-      // time on the password check.
+      // The account must be logged out.
       const activeSession = await tx.session.findFirst({
         where: {
           deviceAccountId,
@@ -658,7 +728,6 @@ export async function removeLoggedOutDeviceAccount(
       const revoked = await revokeSessionRows(
         {
           deviceAccountId,
-          userId,
         },
         "ACCOUNT_REMOVED",
         now,
@@ -694,22 +763,28 @@ export async function removeLoggedOutDeviceAccount(
   }
 
   if (outcome.kind === "INVALID_CREDENTIALS") {
-    // Best-effort failure audit AFTER the transaction. It can never
-    // change the outcome and never aborts the transaction.
+    // Best-effort failure audit AFTER the transaction.
     const context = await getClientContext().catch(() => null);
 
-    await logAuthEvent({
-      type: AuthEventType.LOGIN_FAILED,
-      userId,
-      installationId: outcome.installationId,
-      ip: context?.ip ?? null,
-      uaHash: context?.uaHash ?? null,
-      deviceId: context?.deviceId ?? null,
-      meta: {
-        context: "LOGGED_OUT_ACCOUNT_REMOVAL",
-        slot,
-      },
-    });
+    try {
+      await logAuthEvent({
+        type: AuthEventType.LOGIN_FAILED,
+        userId,
+        installationId: outcome.installationId,
+        ip: context?.ip ?? null,
+        uaHash: context?.uaHash ?? null,
+        deviceId: context?.deviceId ?? null,
+        meta: {
+          context: "LOGGED_OUT_ACCOUNT_REMOVAL",
+          slot,
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Failed to log account removal failure:",
+        error,
+      );
+    }
 
     return { removed: false, reason: "INVALID_CREDENTIALS" };
   }
@@ -719,6 +794,7 @@ export async function removeLoggedOutDeviceAccount(
 
   return { removed: true };
 }
+
 
 // --------------------------------------------------
 // LOGOUT ALL ACCOUNTS

@@ -16,7 +16,8 @@ export type SessionRevocationReason =
   | "TOKEN_REUSE_DETECTED"
   | "ADMIN_REVOCATION"
   | "LEGACY_REVOCATION"
-  | "TOKEN_ROTATION_COOKIE_FAILURE";
+  | "TOKEN_ROTATION_COOKIE_FAILURE"
+  |"SESSION_COOKIE_DELIVERY_FAILURE";
 
 export type SessionRevocationResult = {
   count: number;

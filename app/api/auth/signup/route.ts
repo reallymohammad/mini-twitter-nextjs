@@ -9,11 +9,14 @@ import {
   activateSlotCredentials,
   assignDeviceAccountSlot,
   clearAllInstallationCookies,
+  clearInstallationProof,
+  clearSessionTokenForSlot,
   createInstallation,
   createSession,
   FamilyRevocationLockError,
   listInstallationAccounts,
   resolveActiveSession,
+  revokeSessionAfterCookieFailure,
   SessionInfrastructureError,
   setInstallationProof,
 } from "@/lib/session";
@@ -292,18 +295,71 @@ export async function POST(req: Request) {
       remember: false,
     });
 
-    if (installationProof) {
-      await setInstallationProof(installationProof);
-    }
+    try {
+  if (installationProof) {
+    await setInstallationProof(installationProof);
+  }
 
-    await activateSlotCredentials(
-      deviceAccount.slot,
-      token,
-      {
-        remember: false,
-        absoluteExpiresAt: session.absoluteExpiresAt,
-      },
+  await activateSlotCredentials(
+    deviceAccount.slot,
+    token,
+    {
+      remember: false,
+      absoluteExpiresAt: session.absoluteExpiresAt,
+    },
+  );
+} catch (deliveryError) {
+  // Clear only the newly assigned slot token.
+  // Preserve any previously active account.
+  try {
+    await clearSessionTokenForSlot(deviceAccount.slot);
+  } catch (cookieCleanupError) {
+    console.error(
+      "Failed to clear slot cookie after signup delivery failure:",
+      cookieCleanupError,
     );
+  }
+
+  if (installationProof) {
+    try {
+      await clearInstallationProof();
+    } catch (cookieCleanupError) {
+      console.error(
+        "Failed to clear installation proof after signup delivery failure:",
+        cookieCleanupError,
+      );
+    }
+  }
+
+  try {
+    await revokeSessionAfterCookieFailure({
+      sessionId: session.id,
+      userId: user.id,
+      installationId,
+      deviceAccountId: deviceAccount.id,
+    });
+  } catch (cleanupError) {
+    console.error(
+      "Failed to revoke Session after signup cookie delivery failure:",
+      cleanupError,
+    );
+  }
+
+  console.error("Signup cookie delivery failed:", deliveryError);
+
+  return NextResponse.json(
+    {
+      error:
+        "Your account was created, but sign-in could not be completed. Please sign in.",
+    },
+    {
+      status: 503,
+      headers: {
+        "Retry-After": "2",
+      },
+    },
+  );
+}
 
     return NextResponse.json(
   {

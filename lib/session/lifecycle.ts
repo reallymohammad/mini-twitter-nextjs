@@ -1237,41 +1237,82 @@ export async function rotateActiveSessionIfDue(
     // not be delivered (the preflight does not rule this out). A
     // token that cannot be delivered must not remain active.
     try {
-      await prisma.$transaction(async (tx) => {
-        // Same shared lock order as every other revocation path.
-        await tx.$queryRaw<Array<{ id: string }>>(
-          Prisma.sql`
-            SELECT "id"
-            FROM "ClientInstallation"
-            WHERE "id" = ${installationId}
-            FOR UPDATE
-          `,
-        );
+      
+await prisma.$transaction(async (tx) => {
+  // 1. Installation
+  const installationRows = await tx.$queryRaw<
+    Array<{ id: string }>
+  >(
+    Prisma.sql`
+      SELECT "id"
+      FROM "ClientInstallation"
+      WHERE "id" = ${installationId}
+      FOR UPDATE
+    `,
+  );
 
-        await tx.$queryRaw<Array<{ id: string }>>(
-          Prisma.sql`
-            SELECT "id"
-            FROM "DeviceAccount"
-            WHERE "id" = ${deviceAccountId}
-            FOR UPDATE
-          `,
-        );
+  if (
+    installationRows.length !== 1 ||
+    installationRows[0]!.id !== installationId
+  ) {
+    throw new Error(
+      "Installation lock could not be acquired after rotation cookie failure",
+    );
+  }
 
-        await tx.$queryRaw<Array<{ id: string }>>(
-          Prisma.sql`
-            SELECT "id"
-            FROM "User"
-            WHERE "id" = ${record.userId}
-            FOR UPDATE
-          `,
-        );
+  // 2. DeviceAccount
+  const deviceAccountRows = await tx.$queryRaw<
+    Array<{ id: string }>
+  >(
+    Prisma.sql`
+      SELECT "id"
+      FROM "DeviceAccount"
+      WHERE
+        "id" = ${deviceAccountId}
+        AND "installationId" = ${installationId}
+        AND "userId" = ${record.userId}
+      FOR UPDATE
+    `,
+  );
 
-        const revoked = await revokeSessionRows(
-          { id: record.id },
-          "TOKEN_ROTATION_COOKIE_FAILURE",
-          new Date(),
-          tx,
-        );
+  if (
+    deviceAccountRows.length !== 1 ||
+    deviceAccountRows[0]!.id !== deviceAccountId
+  ) {
+    throw new Error(
+      "DeviceAccount lock could not be acquired after rotation cookie failure",
+    );
+  }
+
+  // 3. User
+  const userRows = await tx.$queryRaw<
+    Array<{ id: string }>
+  >(
+    Prisma.sql`
+      SELECT "id"
+      FROM "User"
+      WHERE "id" = ${record.userId}
+      FOR UPDATE
+    `,
+  );
+
+  if (
+    userRows.length !== 1 ||
+    userRows[0]!.id !== record.userId
+  ) {
+    throw new Error(
+      "User lock could not be acquired after rotation cookie failure",
+    );
+  }
+
+  // 4. Revoke the exact Session
+  const revoked = await revokeSessionRows(
+    { id: record.id },
+    "TOKEN_ROTATION_COOKIE_FAILURE",
+    new Date(),
+    tx,
+  );
+
 
         if (revoked.count > 0) {
           await createAuthEvent(tx, {

@@ -47,3 +47,14 @@ export function hashRateLimitKey(value: string): string {
 export function getRetryAfterSeconds(reset: number): number {
   return Math.max(1, Math.ceil((reset - Date.now()) / 1000));
 }
+export const removeLoggedOutAccountIpRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(10, "15 m"),
+  prefix: "auth:remove-logged-out-account:ip",
+});
+
+export const removeLoggedOutAccountRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "15 m"),
+  prefix: "auth:remove-logged-out-account:account",
+});

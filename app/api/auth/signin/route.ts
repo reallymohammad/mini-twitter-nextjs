@@ -8,10 +8,13 @@ import {
   activateSlotCredentials,
   assignDeviceAccountSlot,
   clearAllInstallationCookies,
+  clearInstallationProof,
+  clearSessionTokenForSlot,
   createInstallation,
   createSession,
   FamilyRevocationLockError,
   resolveActiveSession,
+  revokeSessionAfterCookieFailure,
   SessionInfrastructureError,
   setInstallationProof,
 } from "@/lib/session";
@@ -260,18 +263,73 @@ export async function POST(req: Request) {
       remember,
     });
 
-    if (installationProof) {
-      await setInstallationProof(installationProof);
-    }
+    try {
+  if (installationProof) {
+    await setInstallationProof(installationProof);
+  }
 
-    await activateSlotCredentials(
-      deviceAccount.slot,
-      token,
-      {
-        remember,
-        absoluteExpiresAt: session.absoluteExpiresAt,
-      },
+  await activateSlotCredentials(
+    deviceAccount.slot,
+    token,
+    {
+      remember,
+      absoluteExpiresAt: session.absoluteExpiresAt,
+    },
+  );
+} catch (deliveryError) {
+  // Clear only the newly assigned slot token.
+  // Do not clear the active-slot pointer:
+  // mode="add" must preserve the previously active account.
+  try {
+    await clearSessionTokenForSlot(deviceAccount.slot);
+  } catch (cookieCleanupError) {
+    console.error(
+      "Failed to clear slot cookie after signin delivery failure:",
+      cookieCleanupError,
     );
+  }
+
+  // A new installation proof is created only in mode="new".
+  if (installationProof) {
+    try {
+      await clearInstallationProof();
+    } catch (cookieCleanupError) {
+      console.error(
+        "Failed to clear installation proof after signin delivery failure:",
+        cookieCleanupError,
+      );
+    }
+  }
+
+  // Revoke exactly the Session created by this signin request.
+  try {
+    await revokeSessionAfterCookieFailure({
+      sessionId: session.id,
+      userId: matchedUser.id,
+      installationId,
+      deviceAccountId: deviceAccount.id,
+    });
+  } catch (cleanupError) {
+    console.error(
+      "Failed to revoke Session after signin cookie delivery failure:",
+      cleanupError,
+    );
+  }
+
+  console.error("Signin cookie delivery failed:", deliveryError);
+
+  return NextResponse.json(
+    {
+      error: "Authentication is temporarily unavailable. Try again.",
+    },
+    {
+      status: 503,
+      headers: {
+        "Retry-After": "2",
+      },
+    },
+  );
+}
 
    return NextResponse.json(
   {

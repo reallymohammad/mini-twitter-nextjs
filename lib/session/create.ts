@@ -171,6 +171,125 @@ export async function createSession({
   };
 }
 
+
+export type RevokeSessionAfterCookieFailureInput = {
+  sessionId: string;
+  userId: string;
+  installationId: string;
+  deviceAccountId: string;
+};
+
+/**
+ * DB ONLY.
+ *
+ * Revokes exactly the newly created Session when credential delivery
+ * fails. Uses the canonical parent lock order:
+ * Installation -> DeviceAccount -> User -> Session.
+ */
+export async function revokeSessionAfterCookieFailure({
+  sessionId,
+  userId,
+  installationId,
+  deviceAccountId,
+}: RevokeSessionAfterCookieFailureInput): Promise<void> {
+  const now = new Date();
+
+  await prisma.$transaction(
+    async (tx) => {
+      // 1. Lock Installation
+      const installationRows = await tx.$queryRaw<
+        Array<{ id: string }>
+      >(
+        Prisma.sql`
+          SELECT "id"
+          FROM "ClientInstallation"
+          WHERE "id" = ${installationId}
+          FOR UPDATE
+        `,
+      );
+
+      if (
+        installationRows.length !== 1 ||
+        installationRows[0]!.id !== installationId
+      ) {
+        throw new Error(
+          "Installation lock failed during cookie delivery cleanup",
+        );
+      }
+
+      // 2. Lock DeviceAccount
+      const deviceAccountRows = await tx.$queryRaw<
+        Array<{ id: string }>
+      >(
+        Prisma.sql`
+          SELECT "id"
+          FROM "DeviceAccount"
+          WHERE
+            "id" = ${deviceAccountId}
+            AND "installationId" = ${installationId}
+            AND "userId" = ${userId}
+          FOR UPDATE
+        `,
+      );
+
+      if (
+        deviceAccountRows.length !== 1 ||
+        deviceAccountRows[0]!.id !== deviceAccountId
+      ) {
+        throw new Error(
+          "DeviceAccount lock failed during cookie delivery cleanup",
+        );
+      }
+
+      // 3. Lock User
+      const userRows = await tx.$queryRaw<
+        Array<{ id: string }>
+      >(
+        Prisma.sql`
+          SELECT "id"
+          FROM "User"
+          WHERE "id" = ${userId}
+          FOR UPDATE
+        `,
+      );
+
+      if (
+        userRows.length !== 1 ||
+        userRows[0]!.id !== userId
+      ) {
+        throw new Error(
+          "User lock failed during cookie delivery cleanup",
+        );
+      }
+
+      // 4. Revoke only the exact newly created Session
+      const revoked = await revokeSessionRows(
+        { id: sessionId },
+        "SESSION_COOKIE_DELIVERY_FAILURE",
+        now,
+        tx,
+      );
+
+      if (revoked.count > 0) {
+        await createAuthEvent(tx, {
+          type: AuthEventType.SESSION_REVOKED,
+          userId,
+          sessionId,
+          installationId,
+          meta: {
+            reason: "SESSION_COOKIE_DELIVERY_FAILURE",
+          },
+        });
+      }
+    },
+    {
+      maxWait: 10_000,
+      timeout: 10_000,
+    },
+  );
+}
+
+
 type CreateSessionTransactionInput = {
   userId: string;
   installationId: string;
@@ -286,7 +405,6 @@ async function createSessionTransaction({
     // 4. Revoke previous sessions for this exact membership.
     const revoked = await revokeSessionRows(
       {
-        userId,
         deviceAccountId,
       },
       "SESSION_REPLACED",

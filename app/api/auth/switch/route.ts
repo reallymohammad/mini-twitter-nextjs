@@ -39,12 +39,32 @@ export async function POST(req: Request) {
 
     const auth = await readActiveSession();
 
-    if (auth.status !== "AUTHENTICATED") {
-      return NextResponse.json(
-        { error: "Unable to validate the switched account." },
-        { status: 503 },
-      );
-    }
+if (auth.status === "INSTALLATION_CONFLICT") {
+  return NextResponse.json(
+    { error: "Installation conflict." },
+    { status: 409 },
+  );
+}
+
+if (auth.status === "ROTATION_IN_PROGRESS") {
+  return NextResponse.json(
+    { error: "Session is currently being updated. Try again." },
+    {
+      status: 503,
+      headers: { "Retry-After": "1" },
+    },
+  );
+}
+
+if (
+  auth.status === "UNAUTHENTICATED" ||
+  auth.status === "REAUTH_REQUIRED"
+) {
+  return NextResponse.json(
+    { error: "Authentication required." },
+    { status: 401 },
+  );
+}
 
     const deviceAccountId = auth.session.deviceAccountId;
 
@@ -84,9 +104,9 @@ export async function POST(req: Request) {
 
     console.error("Account switch failed:", error);
 
-    return NextResponse.json(
-      { error: "Session not found or expired." },
-      { status: 403 },
-    );
+return NextResponse.json(
+  { error: "Account switching failed unexpectedly." },
+  { status: 500 },
+);
   }
 }

@@ -10,13 +10,29 @@ import {
   getSessionTokenForSlot,
   hashToken,
   isWellFormedToken,
-  listInstallationAccounts,
   removeDeviceAccount,
   resolveActiveSession,
   revokeSessionRows,
 } from "@/lib/session";
 
 import type { ValidatedSession } from "@/lib/session";
+
+import { headers } from "next/headers";
+
+import { extractTrustedIp } from "@/lib/clientIp";
+
+import {
+  hashRateLimitKey,
+  getRetryAfterSeconds,
+  removeLoggedOutAccountIpRateLimit,
+  removeLoggedOutAccountRateLimit,
+} from "@/lib/rateLimit";
+
+import {
+  getInstallationProof,
+  removeLoggedOutDeviceAccount,
+  listInstallationAccounts,
+} from "@/lib/session";
 
 const SUPPORTED_LOCALES = new Set(["fa", "ar", "en"]);
 const MAX_LOCK_PLAN_ATTEMPTS = 3;
@@ -697,7 +713,99 @@ export async function removeAccountFromDevice(
     throw new Error("ACCOUNT_SESSION_NOT_FOUND");
   }
 
-  await removeDeviceAccount(membership.slot);
+  
+const removed = await removeDeviceAccount(membership.slot);
+
+if (!removed) {
+  throw new Error("ACCOUNT_REMOVAL_FAILED");
+}
+
+revalidateSessionsPage(locale);
+
+return { success: true };
+
+}
+
+
+/**
+ * حذف حساب خارج‌شده از دستگاه با رمز همان حساب.
+ * خطاهای مربوط به واجد شرایط نبودن و رمز اشتباه یکسان هستند.
+ */
+export async function removeLoggedOutAccountFromDevice(
+  accountUserId: string,
+  slot: string,
+  password: string,
+  locale: string,
+): Promise<{ success: true }> {
+  assertValidLocale(locale);
+  assertValidId(accountUserId);
+
+  if (
+    typeof slot !== "string" ||
+    typeof password !== "string" ||
+    password.length === 0
+  ) {
+    throw new Error("ACCOUNT_REMOVAL_FAILED");
+  }
+
+  const activeSession = await requireActiveSession();
+
+  if (accountUserId === activeSession.userId) {
+    throw new Error("ACCOUNT_REMOVAL_FAILED");
+  }
+
+  // استخراج IP از هدر مورد اعتماد
+  const requestHeaders = await headers();
+  const ip = extractTrustedIp(requestHeaders);
+
+  if (!ip) {
+    throw new Error("RATE_LIMIT_UNAVAILABLE");
+  }
+
+  // Rate Limit: ابتدا IP، سپس حساب مقصد
+  let ipLimit;
+  let accountLimit;
+
+  try {
+    ipLimit = await removeLoggedOutAccountIpRateLimit.limit(
+      hashRateLimitKey(ip),
+    );
+
+    if (ipLimit.success) {
+      accountLimit = await removeLoggedOutAccountRateLimit.limit(
+        hashRateLimitKey(
+          `logged-out-account-removal:${accountUserId}`,
+        ),
+      );
+    }
+  } catch {
+    // در صورت اختلال Redis، حذف حساب مجاز نیست.
+    throw new Error("RATE_LIMIT_UNAVAILABLE");
+  }
+
+  if (!ipLimit.success || !accountLimit?.success) {
+    throw new Error("ACCOUNT_REMOVAL_RATE_LIMITED");
+  }
+
+  // Proof فقط از Cookie سمت سرور خوانده می‌شود.
+  const proof = await getInstallationProof();
+
+  if (!proof) {
+    throw new Error("ACCOUNT_REMOVAL_FAILED");
+  }
+
+  const result = await removeLoggedOutDeviceAccount({
+    proof,
+    installationId: activeSession.installationId,
+    userId: accountUserId,
+    slot,
+    password,
+  });
+
+  if (!result.removed) {
+    // عمداً دلیل واقعی شکست به کلاینت اعلام نمی‌شود.
+    throw new Error("ACCOUNT_REMOVAL_FAILED");
+  }
 
   revalidateSessionsPage(locale);
 

@@ -28,9 +28,10 @@ type ConnectedAccount = {
   id: string;
   username: string;
   fullName: string | null;
+  slot: string;
   isActive: boolean;
+  hasValidSession: boolean;
 };
-
 
 type PageStatus = "CONFLICT" | "ROTATION" | "TEMPORARY_ERROR";
 
@@ -211,90 +212,85 @@ const settingsHref = `/${locale}/a/${accountId}/settings`;
     }),
   ]);
 
-  // هر حساب فقط وقتی متصل محسوب می‌شود که توکن همان Slot
-  // به همان DeviceAccount و Installation تعلق داشته باشد.
-  const connectedResults = await Promise.all(
-    memberships.map(async (membership) => {
-      const token = await getSessionTokenForSlot(membership.slot);
+// همه عضویت‌های معتبر Installation نمایش داده می‌شوند؛
+// داشتن Session معتبر شرط نمایش حساب نیست.
+const connectedResults = await Promise.all(
+  memberships.map(async (membership) => {
+    const account: ConnectedAccount = {
+      id: membership.userId,
+      username: membership.user.username,
+      fullName: membership.user.fullName,
+      slot: membership.slot,
+      isActive: false,
+      hasValidSession: false,
+    };
 
-      if (!isWellFormedToken(token)) {
-        return null;
-      }
+    const token = await getSessionTokenForSlot(membership.slot);
 
-      const session = await prisma.session.findUnique({
-        where: {
-          tokenHash: hashToken(token),
-        },
-        select: {
-          id: true,
-          userId: true,
-          tokenVersion: true,
-          revokedAt: true,
-          expiresAt: true,
-          absoluteExpiresAt: true,
-          user: {
-            select: {
-              username: true,
-              fullName: true,
-              tokenVersion: true,
-              deletedAt: true,
-            },
-          },
-          deviceAccount: {
-            select: {
-              id: true,
-              installationId: true,
-              slot: true,
-            },
-          },
-        },
-      });
-
-      if (
-        !session ||
-        session.revokedAt !== null ||
-        session.expiresAt <= now ||
-        session.absoluteExpiresAt <= now ||
-        session.user.deletedAt !== null ||
-        session.tokenVersion !== session.user.tokenVersion ||
-        session.userId !== membership.userId ||
-        session.deviceAccount?.id !== membership.id ||
-        session.deviceAccount.installationId !==
-          activeSession.installationId ||
-        session.deviceAccount.slot !== membership.slot
-      ) {
-        return null;
-      }
-
-      return {
-        id: session.userId,
-        username: session.user.username,
-        fullName: session.user.fullName,
-        isActive: session.id === activeSession.id,
-      } satisfies ConnectedAccount;
-    }),
-  );
-
-  const accountsByUserId = new Map<string, ConnectedAccount>();
-
-  for (const account of connectedResults) {
-    if (!account) continue;
-
-    const existing = accountsByUserId.get(account.id);
-
-    accountsByUserId.set(account.id, {
-      ...account,
-      isActive: existing?.isActive === true || account.isActive,
-    });
-  }
-
-  const accounts = Array.from(accountsByUserId.values()).sort((a, b) => {
-    if (a.isActive === b.isActive) {
-      return a.username.localeCompare(b.username);
+    if (!isWellFormedToken(token)) {
+      return account;
     }
 
+    const session = await prisma.session.findUnique({
+      where: {
+        tokenHash: hashToken(token),
+      },
+      select: {
+        id: true,
+        userId: true,
+        tokenVersion: true,
+        revokedAt: true,
+        expiresAt: true,
+        absoluteExpiresAt: true,
+        user: {
+          select: {
+            tokenVersion: true,
+            deletedAt: true,
+          },
+        },
+        deviceAccount: {
+          select: {
+            id: true,
+            installationId: true,
+            slot: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !session ||
+      session.revokedAt !== null ||
+      session.expiresAt <= now ||
+      session.absoluteExpiresAt <= now ||
+      session.user.deletedAt !== null ||
+      session.tokenVersion !== session.user.tokenVersion ||
+      session.userId !== membership.userId ||
+      session.deviceAccount?.id !== membership.id ||
+      session.deviceAccount.installationId !==
+        activeSession.installationId ||
+      session.deviceAccount.slot !== membership.slot
+    ) {
+      return account;
+    }
+
+    return {
+      ...account,
+      hasValidSession: true,
+      isActive: session.id === activeSession.id,
+    };
+  }),
+);
+
+const accounts = connectedResults.sort((a, b) => {
+  if (a.isActive !== b.isActive) {
     return a.isActive ? -1 : 1;
-  });
+  }
+
+  return a.username.localeCompare(b.username);
+});
+
+  
 
   // برای IPهای تکراری فقط یک درخواست موقعیت مکانی ارسال می‌شود.
   const locationRequests = new Map<string, Promise<string | null>>();

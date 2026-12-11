@@ -15,10 +15,20 @@ import {
   switchAccount,
 } from "@/lib/session";
 
-const signoutSchema = z.object({
-  userId: z.string().min(1).optional(),
-  sessionId: z.string().min(1).optional(),
-});
+const signoutSchema = z
+  .object({
+    userId: z.string().min(1).optional(),
+    sessionId: z.string().min(1).optional(),
+    logoutAll: z.boolean().optional(),
+  })
+  .refine(
+    (data) =>
+      !(data.logoutAll && (data.userId || data.sessionId)),
+    {
+      message:
+        "Logout all cannot be combined with a specific account or session.",
+    },
+  );
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
@@ -31,20 +41,26 @@ export async function POST(req: Request) {
     );
   }
 
-  const { userId, sessionId } = parsed.data;
+  const { userId, sessionId, logoutAll } = parsed.data;
 
-  try {
-    // No target means logout from the entire Installation.
-    if (!userId && !sessionId) {
-      await logoutAllAccounts();
+if (!logoutAll && !userId && !sessionId) {
+  return NextResponse.json(
+    { error: "A logout target is required." },
+    { status: 400 },
+  );
+}
 
-      return NextResponse.json({
-        success: true,
-        switched: false,
-        activeSessionId: null,
-        deviceAccountId: null,
-      });
-    }
+try {
+  if (logoutAll === true) {
+    await logoutAllAccounts();
+
+    return NextResponse.json({
+      success: true,
+      switched: false,
+      activeSessionId: null,
+      deviceAccountId: null,
+    });
+  }
 
     const auth = await resolveActiveSession();
 
