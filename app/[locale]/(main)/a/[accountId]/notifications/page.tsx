@@ -1,4 +1,4 @@
-// app/[locale]/(main)/notifications/page.tsx
+// app\[locale]\(main)\a\[accountId]\notifications\page.tsx
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight, Settings } from "lucide-react";
@@ -7,10 +7,9 @@ import { NotificationsFeed } from "@/components/notifications/NotificationsFeed"
 import type { NotificationFilter } from "@/components/notifications/types";
 import { getNotifications } from "@/lib/notifications/actions";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-
+import { getCurrentAccountContext } from "@/lib/session";
 interface PageProps {
-  params: Promise<{ locale: string }>;
+  params: Promise<{ locale: string; accountId: string }>;
   searchParams: Promise<{ filter?: string }>;
 }
 
@@ -32,14 +31,22 @@ export default async function NotificationsPage({
   params,
   searchParams,
 }: PageProps) {
-  const { locale } = await params;
+  const { locale, accountId } = await params;
   const { filter } = await searchParams;
 
-  const currentUser = await getCurrentUser();
+  const accountContext = await getCurrentAccountContext();
 
-  if (!currentUser) {
+  if (!accountContext) {
     redirect(`/${locale}/login`);
   }
+
+  if (accountContext.deviceAccountId !== accountId) {
+    redirect(
+      `/${locale}/a/${accountContext.deviceAccountId}/notifications`
+    );
+  }
+
+  const currentUser = accountContext.user;
 
   const currentFilter = getNotificationFilter(filter);
 
@@ -63,7 +70,7 @@ export default async function NotificationsPage({
         <h1 className="text-xl font-bold">Notifications</h1>
 
         <Link
-          href={`/${locale}/settings/notifications`}
+          href={`/${locale}/a/${accountId}/settings/notifications`}
           className="rounded-full p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"
           aria-label="Notification Settings"
         >
@@ -74,7 +81,7 @@ export default async function NotificationsPage({
       {/* بنر درخواست‌های فالو */}
       {pendingRequestsCount > 0 && (
         <Link
-          href={`/${locale}/notifications/requests`}
+          href={`/${locale}/a/${accountId}/notifications/requests`}
           className="group flex items-center justify-between border-b border-border px-4 py-3.5 transition hover:bg-muted/50"
         >
           <div>
@@ -97,6 +104,7 @@ export default async function NotificationsPage({
 
       <NotificationsFeed
         locale={locale}
+        accountId={accountId}
         currentFilter={currentFilter}
         initialNotifications={initialData.notifications}
         initialNextCursor={initialData.nextCursor ?? null}

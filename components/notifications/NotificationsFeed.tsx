@@ -17,6 +17,7 @@ import type { NotificationFilter, NotificationItem } from "./types";
 
 export interface NotificationsFeedProps {
   locale: string;
+  accountId: string;
   currentFilter: NotificationFilter;
   initialNotifications: NotificationItem[];
   initialNextCursor?: string | null;
@@ -24,6 +25,7 @@ export interface NotificationsFeedProps {
 
 export function NotificationsFeed({
   locale,
+  accountId,
   currentFilter,
   initialNotifications,
   initialNextCursor,
@@ -139,7 +141,7 @@ export function NotificationsFeed({
     const query =
       filter === "ALL" ? "" : `?filter=${encodeURIComponent(filter)}`;
 
-    router.push(`/${locale}/notifications${query}`);
+  router.push(`/${locale}/a/${accountId}/notifications${query}`);
   };
 
   const handleRead = useCallback((ids: string[]) => {
@@ -220,6 +222,7 @@ export function NotificationsFeed({
               }
               item={item}
               locale={locale}
+              accountId={accountId}
               onRead={handleRead}
             />
           ))

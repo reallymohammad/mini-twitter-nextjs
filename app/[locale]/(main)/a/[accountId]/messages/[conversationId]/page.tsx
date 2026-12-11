@@ -1,8 +1,7 @@
-
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import ChatWindow from "@/components/messages/ChatWindow/ChatWindow";
 import { getConversationDetails } from "@/lib/dm/actions";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentAccountContext } from "@/lib/session";
 
 interface PageProps {
   params: Promise<{
@@ -15,12 +14,19 @@ interface PageProps {
 export default async function ConversationPage({ params }: PageProps) {
   const { locale, accountId, conversationId } = await params;
 
-  const [currentUser, data] = await Promise.all([
-    getCurrentUser(),
-    getConversationDetails(conversationId),
-  ]);
+  const context = await getCurrentAccountContext();
 
-  if (!currentUser || !data || !data.otherUser) {
+  if (!context) {
+    redirect(`/${locale}/login`);
+  }
+
+  if (context.deviceAccountId !== accountId) {
+    notFound();
+  }
+
+  const data = await getConversationDetails(conversationId);
+
+  if (!data || !data.otherUser) {
     notFound();
   }
 
@@ -34,7 +40,7 @@ export default async function ConversationPage({ params }: PageProps) {
   return (
     <ChatWindow
       conversationId={data.id}
-      currentUserId={currentUser.id}
+      currentUserId={context.user.id}
       recipient={recipient}
       messages={data.messages}
       locale={locale}

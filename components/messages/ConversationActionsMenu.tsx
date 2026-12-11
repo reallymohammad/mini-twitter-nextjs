@@ -267,7 +267,7 @@ const conversationPath = `/${locale}/a/${accountId}/messages`;
             <>
               <Link
                 role="menuitem"
-                href={`/${locale}/${encodeURIComponent(
+                href={`/${locale}/a/${accountId}/profile/${encodeURIComponent(
                   user.username,
                 )}?from=${encodeURIComponent(conversationPath)}`}
                 onClick={() => setOpen(false)}

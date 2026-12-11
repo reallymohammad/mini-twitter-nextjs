@@ -1,5 +1,7 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/session";
+
+import { redirect, notFound } from "next/navigation";
+
+import { getCurrentAccountContext } from "@/lib/session";
 import EditProfileForm from "@/components/settings/EditProfileForm";
 
 interface Props {
@@ -7,16 +9,25 @@ interface Props {
 }
 
 export default async function EditProfilePage({ params }: Props) {
-  const { locale } = await params;
-  const { accountId } = await params;
-  const user = await getCurrentUser();
+  const { locale, accountId } = await params;
 
-  if (!user) redirect(`/${locale}/login`);
+  const accountContext = await getCurrentAccountContext();
+
+  if (!accountContext) {
+    redirect(`/${locale}/login`);
+  }
+
+  if (accountContext.deviceAccountId !== accountId) {
+    notFound();
+  }
+
+  const user = accountContext.user;
 
   return (
     <main className="min-h-screen bg-background">
-      <div className="max-w-xl mx-auto px-4 py-8">
-        <h1 className="text-lg font-bold mb-6">Edit profile</h1>
+      <div className="mx-auto max-w-xl px-4 py-8">
+        <h1 className="mb-6 text-lg font-bold">Edit profile</h1>
+
         <EditProfileForm
           locale={locale}
           accountId={accountId}
@@ -30,7 +41,7 @@ export default async function EditProfilePage({ params }: Props) {
               : "",
             avatarUrl: user.avatarUrl ?? "",
             coverImageUrl: user.coverImageUrl ?? "",
-            isPrivate: user.isPrivate ?? false, // <-- اینجا اضافه شد
+            isPrivate: user.isPrivate ?? false,
           }}
           username={user.username}
         />

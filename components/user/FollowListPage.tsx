@@ -1,11 +1,11 @@
 
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentAccountContext } from "@/lib/session";
 import FollowListSearch, {
   type FollowListItem,
 } from "@/components/user/FollowListSearch";
@@ -17,7 +17,11 @@ type Kind = "followers" | "following";
 
 type Props = {
   kind: Kind;
-  params: Promise<{ locale: string; username: string }>;
+  params: Promise<{
+    locale: string;
+    accountId: string;
+    username: string;
+  }>;
   searchParams: Promise<{
     q?: string | string[];
     page?: string | string[];
@@ -42,11 +46,22 @@ export default async function FollowListPage({
   params,
   searchParams,
 }: Props) {
-  const [{ locale, username }, sp, currentUser] = await Promise.all([
+ const [{ locale, accountId, username }, sp, currentAccountContext] =
+  await Promise.all([
     params,
     searchParams,
-    getCurrentUser(),
+    getCurrentAccountContext(),
   ]);
+
+if (!currentAccountContext) {
+  redirect(`/${locale}/login`);
+}
+
+if (currentAccountContext.deviceAccountId !== accountId) {
+  notFound();
+}
+
+const currentUser = currentAccountContext.user;
 
   const query = first(sp.q).trim().replace(/^@/, "").slice(0, 100);
   const requestedPage = Number(first(sp.page));
@@ -330,13 +345,16 @@ export default async function FollowListPage({
     hasBlockedViewer: hasBlockedViewerIds.has(user.id),
   }));
 
-  const path = `/${locale}/${encodeURIComponent(profileUser.username)}/${kind}`;
+const profilePath =
+  `/${locale}/a/${accountId}/profile/` +
+  encodeURIComponent(profileUser.username);
 
+const path = `${profilePath}/${kind}`;
   return (
     <div className="mx-auto min-h-screen max-w-2xl border-x border-border">
       <div className="sticky top-0 z-10 flex items-center gap-6 border-b border-border bg-background/80 px-4 py-3 backdrop-blur-md">
         <Link
-          href={`/${locale}/${encodeURIComponent(profileUser.username)}`}
+href={profilePath}
           aria-label="بازگشت به پروفایل"
           className="-ms-2 rounded-full p-2 transition-colors hover:bg-muted"
         >
@@ -354,16 +372,17 @@ export default async function FollowListPage({
         </div>
       </div>
 
-      <FollowListSearch
-        items={items}
-        mode={mode}
-        initialQuery={query}
-        locale={locale}
-        profileUsername={profileUser.username}
-        kind={kind}
-        page={page}
-        currentUserId={currentUser?.id}
-      />
+     <FollowListSearch
+  items={items}
+  mode={mode}
+  initialQuery={query}
+  locale={locale}
+  accountId={accountId}
+  profileUsername={profileUser.username}
+  kind={kind}
+  page={page}
+  currentUserId={currentUser.id}
+/>
 
       {mode === "server" && (page > 1 || hasMore) && (
         <nav

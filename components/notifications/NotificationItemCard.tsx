@@ -20,6 +20,7 @@ import type {
 interface NotificationItemCardProps {
   item: NotificationDisplayItem;
   locale: string;
+  accountId: string;
   onRead: (ids: string[]) => void;
 }
 
@@ -59,28 +60,31 @@ function ActorName({ actor }: { actor: Actor }) {
 
 function getNotificationHref(
   notification: NotificationItem,
-  locale: string
+  locale: string,
+  accountId: string,
 ) {
+  const accountBase = `/${locale}/a/${accountId}`;
+
   if (
     notification.type === "MESSAGE" &&
     notification.message?.conversationId
   ) {
-    return `/${locale}/messages?conversationId=${notification.message.conversationId}`;
+    return `${accountBase}/messages/${notification.message.conversationId}`;
   }
 
   if (notification.type === "FOLLOW_REQUEST") {
-    return `/${locale}/notifications/requests`;
+    return `${accountBase}/notifications/requests`;
   }
 
   if (notification.post) {
-    return `/${locale}/status/${notification.post.id}`;
+    return `${accountBase}/status/${notification.post.id}`;
   }
 
   if (notification.actor) {
-    return `/${locale}/${notification.actor.username}`;
+    return `${accountBase}/profile/${notification.actor.username}`;
   }
 
-  return `/${locale}/notifications`;
+  return `${accountBase}/notifications`;
 }
 
 function ActorAvatar({ actor }: { actor: Actor }) {
@@ -118,6 +122,7 @@ function getUniqueActors(notifications: NotificationItem[]) {
 export function NotificationItemCard({
   item,
   locale,
+  accountId,
   onRead,
 }: NotificationItemCardProps) {
   const router = useRouter();
@@ -133,7 +138,7 @@ export function NotificationItemCard({
     .map((notification) => notification.id);
 
   const isUnread = unreadIds.length > 0;
-  const href = getNotificationHref(firstNotification, locale);
+  const href = getNotificationHref(firstNotification, locale, accountId);
   const presentation = getNotificationPresentation(firstNotification.type);
 
   const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {

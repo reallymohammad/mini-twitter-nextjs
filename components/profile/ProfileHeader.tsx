@@ -700,61 +700,61 @@ export default function ProfileHeader({
         </div>
 
         {/* Followers / Following */}
-        <div className="flex gap-4 text-sm">
-          {currentUserId && !canViewFollowLists ? (
-            <>
-              <span className="cursor-not-allowed">
-                <strong className="font-semibold">{counts.following}</strong>{" "}
-                <span className="text-muted-foreground">Following</span>
-              </span>
+<div className="flex gap-4 text-sm">
+  {!currentUserId ? (
+    <>
+      <button
+        type="button"
+        onClick={() => setAuthPromptOpen(true)}
+        aria-haspopup="dialog"
+        className="hover:underline"
+      >
+        <strong className="font-semibold">{counts.following}</strong>{" "}
+        <span className="text-muted-foreground">Following</span>
+      </button>
 
-              <span className="cursor-not-allowed">
-                <strong className="font-semibold">{counts.followers}</strong>{" "}
-                <span className="text-muted-foreground">Followers</span>
-              </span>
-            </>
-          ) : currentUserId ? (
-            <>
-              <Link
-                href={`/${locale}/${encodeURIComponent(user.username)}/following`}
-                className="hover:underline"
-              >
-                <strong className="font-semibold">{counts.following}</strong>{" "}
-                <span className="text-muted-foreground">Following</span>
-              </Link>
+      <button
+        type="button"
+        onClick={() => setAuthPromptOpen(true)}
+        aria-haspopup="dialog"
+        className="hover:underline"
+      >
+        <strong className="font-semibold">{counts.followers}</strong>{" "}
+        <span className="text-muted-foreground">Followers</span>
+      </button>
+    </>
+  ) : !canViewFollowLists || !accountId ? (
+    <>
+      <span className="cursor-not-allowed">
+        <strong className="font-semibold">{counts.following}</strong>{" "}
+        <span className="text-muted-foreground">Following</span>
+      </span>
 
-              <Link
-                href={`/${locale}/${encodeURIComponent(user.username)}/followers`}
-                className="hover:underline"
-              >
-                <strong className="font-semibold">{counts.followers}</strong>{" "}
-                <span className="text-muted-foreground">Followers</span>
-              </Link>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setAuthPromptOpen(true)}
-                aria-haspopup="dialog"
-                className="hover:underline"
-              >
-                <strong className="font-semibold">{counts.following}</strong>{" "}
-                <span className="text-muted-foreground">Following</span>
-              </button>
+      <span className="cursor-not-allowed">
+        <strong className="font-semibold">{counts.followers}</strong>{" "}
+        <span className="text-muted-foreground">Followers</span>
+      </span>
+    </>
+  ) : (
+    <>
+      <Link
+        href={`/${locale}/a/${accountId}/profile/${encodeURIComponent(user.username)}/following`}
+        className="hover:underline"
+      >
+        <strong className="font-semibold">{counts.following}</strong>{" "}
+        <span className="text-muted-foreground">Following</span>
+      </Link>
 
-              <button
-                type="button"
-                onClick={() => setAuthPromptOpen(true)}
-                aria-haspopup="dialog"
-                className="hover:underline"
-              >
-                <strong className="font-semibold">{counts.followers}</strong>{" "}
-                <span className="text-muted-foreground">Followers</span>
-              </button>
-            </>
-          )}
-        </div>
+      <Link
+        href={`/${locale}/a/${accountId}/profile/${encodeURIComponent(user.username)}/followers`}
+        className="hover:underline"
+      >
+        <strong className="font-semibold">{counts.followers}</strong>{" "}
+        <span className="text-muted-foreground">Followers</span>
+      </Link>
+    </>
+  )}
+</div>
       </div>
 
       <AuthPromptDialog

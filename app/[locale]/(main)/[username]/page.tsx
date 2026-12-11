@@ -1,4 +1,4 @@
-
+import { redirect } from "next/navigation";
 import { getCurrentAccountContext } from "@/lib/session";
 import ProfilePageContent from "@/components/profile/ProfilePageContent";
 
@@ -19,12 +19,18 @@ export default async function PublicProfilePage({
 
   const currentAccountContext = await getCurrentAccountContext();
 
+  if (currentAccountContext) {
+    redirect(
+      `/${locale}/a/${currentAccountContext.deviceAccountId}/profile/${encodeURIComponent(username)}?tab=${encodeURIComponent(tab)}`,
+    );
+  }
+
   return (
     <ProfilePageContent
       username={username}
       locale={locale}
       tab={tab}
-      currentAccountContext={currentAccountContext}
+      currentAccountContext={null}
     />
   );
 }

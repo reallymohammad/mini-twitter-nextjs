@@ -1,6 +1,5 @@
-
-import { notFound } from "next/navigation";
-
+//app\[locale]\(main)\a\[accountId]\profile\[username]\page.tsx
+import { notFound, redirect } from "next/navigation";
 import { getCurrentAccountContext } from "@/lib/session";
 import ProfilePageContent from "@/components/profile/ProfilePageContent";
 
@@ -23,13 +22,13 @@ export default async function ProfilePage({
   const currentAccountContext = await getCurrentAccountContext();
 
   // This route belongs only to the currently active DeviceAccount.
-  if (
-    !currentAccountContext ||
-    currentAccountContext.deviceAccountId !== accountId
-  ) {
-    notFound();
-  }
+  if (!currentAccountContext) {
+  redirect(`/${locale}/login`);
+}
 
+if (currentAccountContext.deviceAccountId !== accountId) {
+  notFound();
+}
   return (
     <ProfilePageContent
       username={username}

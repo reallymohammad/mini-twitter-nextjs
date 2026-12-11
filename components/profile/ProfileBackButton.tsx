@@ -1,4 +1,4 @@
-
+//components\profile\ProfileBackButton.tsx
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
@@ -114,14 +114,25 @@ function getValidBackPath(
       segments[3] === "messages" &&
       Boolean(segments[4]);
 
+   const isAccountProfileFollowList =
+  Boolean(accountId) &&
+  segments.length === 6 &&
+  segments[1] === "a" &&
+  segments[2] === accountId &&
+  segments[3] === "profile" &&
+  Boolean(segments[4]) &&
+  (segments[5] === "followers" ||
+    segments[5] === "following");
+
     const isAllowed =
-      isPublicFollowList ||
-      isPublicSearch ||
-      isPublicMessages ||
-      isPublicConversation ||
-      isAccountSearch ||
-      isAccountMessages ||
-      isAccountConversation;
+  isPublicFollowList ||
+  isPublicSearch ||
+  isPublicMessages ||
+  isPublicConversation ||
+  isAccountSearch ||
+  isAccountMessages ||
+  isAccountConversation ||
+  isAccountProfileFollowList;
 
     if (!isAllowed) {
       return null;

@@ -144,7 +144,7 @@ export default function ConversationList({
       setConversationToDelete(null);
 
       if (activeConversationId === id) {
-  router.replace(`/${currentLocale}/a/${accountId}/messages`);
+        router.replace(`/${currentLocale}/a/${accountId}/messages`);
       } else {
         router.refresh();
       }

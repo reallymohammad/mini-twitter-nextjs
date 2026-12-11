@@ -27,6 +27,7 @@ type Props = {
   mode: "client" | "server";
   initialQuery: string;
   locale: string;
+  accountId: string;
   profileUsername: string;
   kind: "followers" | "following";
   page: number;
@@ -38,6 +39,7 @@ export default function FollowListSearch({
   mode,
   initialQuery,
   locale,
+  accountId,
   profileUsername,
   kind,
   page,
@@ -46,8 +48,9 @@ export default function FollowListSearch({
   const t = useTranslations("followList");
   const [query, setQuery] = useState(initialQuery);
 
-  const path = `/${locale}/${encodeURIComponent(profileUsername)}/${kind}`;
-
+  const path =
+  `/${locale}/a/${accountId}/profile/` +
+  `${encodeURIComponent(profileUsername)}/${kind}`;
   // در حالت client همه اعضا (حداکثر ۳۰۰ نفر) قبلاً دریافت شده‌اند.
   const normalizedQuery = query.trim().replace(/^@/, "").toLocaleLowerCase();
 
@@ -163,12 +166,14 @@ export default function FollowListSearch({
               className="scroll-mt-20 flex items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/30"
             >
               <Link
-                href={{
-                  pathname: `/${locale}/${encodeURIComponent(user.username)}`,
-                  query: {
-                    from: `${returnPath}#follow-user-${user.id}`,
-                  },
-                }}
+  href={{
+    pathname:
+      `/${locale}/a/${accountId}/profile/` +
+      encodeURIComponent(user.username),
+    query: {
+      from: `${returnPath}#follow-user-${user.id}`,
+    },
+  }}
                 className="flex min-w-0 flex-1 items-start gap-3"
               >
                 <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
