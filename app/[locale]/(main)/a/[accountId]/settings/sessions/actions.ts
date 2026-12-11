@@ -1,9 +1,10 @@
 
 "use server";
-
+import bcrypt from "bcryptjs";
 import { AuthEventType, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-
+import { headers } from "next/headers";
+import { extractTrustedIp } from "@/lib/clientIp";
 import { prisma } from "@/lib/prisma";
 import {
   createAuthEvent,
@@ -17,15 +18,13 @@ import {
 
 import type { ValidatedSession } from "@/lib/session";
 
-import { headers } from "next/headers";
-
-import { extractTrustedIp } from "@/lib/clientIp";
-
 import {
   hashRateLimitKey,
   getRetryAfterSeconds,
   removeLoggedOutAccountIpRateLimit,
   removeLoggedOutAccountRateLimit,
+  sessionPasswordIpRateLimit,
+sessionPasswordAccountRateLimit,
 } from "@/lib/rateLimit";
 
 import {
@@ -225,6 +224,108 @@ async function getActiveTokenHash(
   return hashToken(token);
 }
 
+
+async function verifyCurrentAccountPassword(
+  password: string,
+  activeSession: ValidatedSession,
+): Promise<string> {
+  if (
+    typeof password !== "string" ||
+    password.length === 0
+  ) {
+    throw new Error("INVALID_PASSWORD");
+  }
+
+  const requestHeaders = await headers();
+  const ip = extractTrustedIp(requestHeaders);
+
+  if (!ip) {
+    throw new Error("RATE_LIMIT_UNAVAILABLE");
+  }
+
+  let ipLimit;
+  let accountLimit;
+
+  try {
+    ipLimit = await sessionPasswordIpRateLimit.limit(
+      hashRateLimitKey(ip),
+    );
+
+    if (!ipLimit.success) {
+      throw new Error("PASSWORD_RATE_LIMITED");
+    }
+
+    accountLimit = await sessionPasswordAccountRateLimit.limit(
+      hashRateLimitKey(
+        `session-password:${activeSession.userId}`,
+      ),
+    );
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "PASSWORD_RATE_LIMITED"
+    ) {
+      throw error;
+    }
+
+    throw new Error("RATE_LIMIT_UNAVAILABLE");
+  }
+
+  if (!accountLimit.success) {
+    throw new Error("PASSWORD_RATE_LIMITED");
+  }
+
+  const user = await prisma.user.findUnique({
+    where: {
+      id: activeSession.userId,
+    },
+    select: {
+      passwordHash: true,
+      deletedAt: true,
+    },
+  });
+
+  if (!user || user.deletedAt !== null || !user.passwordHash) {
+    throw new Error("INVALID_PASSWORD");
+  }
+
+  const matches = await bcrypt.compare(
+    password,
+    user.passwordHash,
+  );
+
+  if (!matches) {
+    throw new Error("INVALID_PASSWORD");
+  }
+
+  return user.passwordHash;
+}
+
+
+async function assertPasswordHashUnchanged(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  verifiedPasswordHash: string,
+): Promise<void> {
+  const user = await tx.user.findUnique({
+    where: {
+      id: userId,
+    },
+    select: {
+      passwordHash: true,
+      deletedAt: true,
+    },
+  });
+
+  if (
+    !user ||
+    user.deletedAt !== null ||
+    user.passwordHash !== verifiedPasswordHash
+  ) {
+    throw new Error("PASSWORD_CHANGED");
+  }
+}
+
 /**
  * باید پس از قفل Installation، DeviceAccount، User و Session اجرا شود.
  */
@@ -405,13 +506,15 @@ export async function setLoginAlerts(
  */
 export async function revokeSession(
   sessionId: string,
+  password: string,
   locale: string,
 ): Promise<{ success: true }> {
   assertValidLocale(locale);
   assertValidId(sessionId);
 
   const activeSession = await requireActiveSession();
-
+const verifiedPasswordHash =
+  await verifyCurrentAccountPassword(password, activeSession);
   if (sessionId === activeSession.id) {
     throw new Error("CANNOT_REVOKE_ACTIVE_SESSION");
   }
@@ -484,7 +587,11 @@ export async function revokeSession(
     ) {
       throw new Error("SESSION_STATE_CHANGED");
     }
-
+await assertPasswordHashUnchanged(
+  tx,
+  activeSession.userId,
+  verifiedPasswordHash,
+);
     await assertActiveSessionInTransaction(
       tx,
       activeSession,
@@ -551,11 +658,14 @@ export async function revokeSession(
  * لغو تمام نشست‌های دیگر کاربر در تمام دستگاه‌ها.
  */
 export async function revokeAllOtherSessions(
+  password: string,
   locale: string,
 ): Promise<{ success: true }> {
   assertValidLocale(locale);
 
   const activeSession = await requireActiveSession();
+  const verifiedPasswordHash =
+  await verifyCurrentAccountPassword(password, activeSession);
   const activeTokenHash = await getActiveTokenHash(activeSession);
 
   for (
@@ -609,7 +719,11 @@ export async function revokeAllOtherSessions(
         const lockedSessions = new Set(
           sessionRows.map((row) => row.id),
         );
-
+await assertPasswordHashUnchanged(
+  tx,
+  activeSession.userId,
+  verifiedPasswordHash,
+);
         await assertActiveSessionInTransaction(
           tx,
           activeSession,

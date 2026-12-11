@@ -58,3 +58,17 @@ export const removeLoggedOutAccountRateLimit = new Ratelimit({
   limiter: Ratelimit.slidingWindow(5, "15 m"),
   prefix: "auth:remove-logged-out-account:account",
 });
+
+// تأیید رمز برای لغو نشست‌ها از یک IP
+export const sessionPasswordIpRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(10, "15 m"),
+  prefix: "auth:session-password:ip",
+});
+
+// تأیید رمز برای یک حساب، مستقل از IP
+export const sessionPasswordAccountRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "15 m"),
+  prefix: "auth:session-password:account",
+});

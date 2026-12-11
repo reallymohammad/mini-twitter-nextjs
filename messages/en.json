@@ -339,7 +339,10 @@
       "errorMessage": "Operation failed. Please refresh the page and try again.",
       "showAllHistory": "Show all ({count})",
       "securitySettings": "Security settings",
-      
+      "confirmSessionRevocationTitle": "Confirm session termination",
+"confirmSessionRevocationDescription": "Enter your current account password to continue. Your session on this device will remain active.",
+"currentAccountPassword": "Current account password",
+"confirmRevoke": "Confirm and continue",
   "loginAlerts": "Login alerts",
   "loginAlertsDescription": "Save your preference for future login alerts. Email alerts are not active yet.",
   "status": {
