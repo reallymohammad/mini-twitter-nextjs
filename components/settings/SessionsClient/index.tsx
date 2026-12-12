@@ -24,24 +24,29 @@ export default function SessionsClient({
 }: SessionsClientProps) {
   const formatter = useFormatter();
 
-  const {
-    busyKey,
-    error,
-    isBusy,
-    isSavingLoginAlerts,
-    loginAlerts,
-    optimisticAccounts,
-    pendingRevoke,
-    handleRemoveAccount,
-    openRevokeConfirmation,
-    closeRevokeConfirmation,
-    handleConfirmRevocation,
-    handleLoginAlertsChange,
-  } = useSessionsManager({
-    locale,
-    accounts,
-    initialLoginAlerts,
-  });
+ 
+const {
+  busyKey,
+  error,
+  isBusy,
+  isSavingLoginAlerts,
+  loginAlerts,
+  optimisticAccounts,
+  optimisticSessions,
+  pendingRevoke,
+  handleRemoveAccount,
+  openRevokeConfirmation,
+  closeRevokeConfirmation,
+  handleConfirmRevocation,
+  handleLoginAlertsChange,
+} = useSessionsManager({
+  locale,
+  accounts,
+  sessions,
+  activeSessionId,
+  initialLoginAlerts,
+});
+
 
   function formatDate(value: Date | string): string {
     return formatter.dateTime(new Date(value), {
@@ -76,7 +81,7 @@ export default function SessionsClient({
       />
 
       <ActiveSessionsSection
-        sessions={sessions}
+sessions={optimisticSessions}
         activeSessionId={activeSessionId}
         isBusy={isBusy}
         onRevokeSession={(sessionId) =>

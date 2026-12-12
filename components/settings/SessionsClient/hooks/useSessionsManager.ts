@@ -20,16 +20,32 @@ import {
 import type {
   ConnectedAccount,
   PendingRevokeAction,
+  SessionItem,
   SessionsClientProps,
 } from "../types";
+
+type OptimisticSessionAction =
+  | {
+      type: "single";
+      sessionId: string;
+    }
+  | {
+      type: "all";
+    };
 
 export function useSessionsManager({
   locale,
   accounts,
+  sessions,
+  activeSessionId,
   initialLoginAlerts,
 }: Pick<
   SessionsClientProps,
-  "locale" | "accounts" | "initialLoginAlerts"
+  | "locale"
+  | "accounts"
+  | "sessions"
+  | "activeSessionId"
+  | "initialLoginAlerts"
 >) {
   const router = useRouter();
   const t = useTranslations("Settings.Sessions");
@@ -43,6 +59,7 @@ export function useSessionsManager({
   const [pendingRevoke, setPendingRevoke] =
     useState<PendingRevokeAction>(null);
 
+  // Optimistic UI برای حساب‌های متصل
   const [optimisticAccounts, removeOptimistically] =
     useOptimistic(
       accounts,
@@ -55,20 +72,48 @@ export function useSessionsManager({
         ),
     );
 
+  // Optimistic UI برای سشن‌ها
+  const [optimisticSessions, removeSessionOptimistically] =
+    useOptimistic(
+      sessions,
+      (
+        currentSessions: SessionItem[],
+        action: OptimisticSessionAction,
+      ) => {
+        if (action.type === "single") {
+          return currentSessions.filter(
+            (session) => session.id !== action.sessionId,
+          );
+        }
+
+        // در حذف همه سشن‌ها، سشن دستگاه فعلی باقی می‌ماند.
+        return currentSessions.filter(
+          (session) => session.id === activeSessionId,
+        );
+      },
+    );
+
   const [isRemovingAccount, startRemovingAccount] =
+    useTransition();
+
+  const [isRemovingSession, startRemovingSession] =
     useTransition();
 
   useEffect(() => {
     setLoginAlertsState(initialLoginAlerts);
   }, [initialLoginAlerts]);
 
-  const isBusy = busyKey !== null;
+  const isBusy =
+    busyKey !== null ||
+    isRemovingAccount ||
+    isRemovingSession;
+
   const isSavingLoginAlerts = busyKey === "login-alerts";
 
   async function handleRemoveAccount(
     accountId: string,
   ): Promise<void> {
-    if (isBusy || isRemovingAccount) {
+    if (isBusy) {
       return;
     }
 
@@ -106,6 +151,7 @@ export function useSessionsManager({
     }
 
     setPendingRevoke(null);
+    setError(null);
   }
 
   async function handleConfirmRevocation(
@@ -119,6 +165,7 @@ export function useSessionsManager({
     setError(null);
 
     try {
+      // ابتدا سرور رمز را بررسی و عملیات حذف را انجام می‌دهد.
       if (pendingRevoke.type === "single") {
         await revokeSession(
           pendingRevoke.sessionId,
@@ -129,9 +176,27 @@ export function useSessionsManager({
         await revokeAllOtherSessions(password, locale);
       }
 
+      // فقط پس از موفقیت سرور، UI را Optimistic به‌روزرسانی می‌کنیم.
+      const confirmedAction: OptimisticSessionAction =
+        pendingRevoke.type === "single"
+          ? {
+              type: "single",
+              sessionId: pendingRevoke.sessionId,
+            }
+          : {
+              type: "all",
+            };
+
+      startRemovingSession(() => {
+        removeSessionOptimistically(confirmedAction);
+      });
+
       setPendingRevoke(null);
+
+      // دریافت اطلاعات به‌روز از سرور
       router.refresh();
     } catch {
+      // در صورت خطا، هیچ تغییر Optimistic اعمال نشده است.
       setError(t("errorMessage"));
     } finally {
       setBusyKey(null);
@@ -166,6 +231,7 @@ export function useSessionsManager({
     isSavingLoginAlerts,
     loginAlerts,
     optimisticAccounts,
+    optimisticSessions,
     isRemovingAccount,
     pendingRevoke,
 
