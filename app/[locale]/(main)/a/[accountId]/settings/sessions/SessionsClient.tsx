@@ -111,8 +111,11 @@ useEffect(() => {
   );
 
   const visibleLoginHistory = showAllHistory
-    ? loginHistory
-    : loginHistory.slice(0, DEFAULT_HISTORY_LIMIT);
+  ? loginHistory
+  : loginHistory.slice(0, DEFAULT_HISTORY_LIMIT);
+
+const hasHiddenLoginHistory =
+  loginHistory.length > DEFAULT_HISTORY_LIMIT && !showAllHistory;
 
 
   function formatDate(value: DateValue): string {
