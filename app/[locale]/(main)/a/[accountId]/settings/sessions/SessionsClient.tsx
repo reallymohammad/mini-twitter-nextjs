@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -80,6 +80,13 @@ export default function SessionsClient({
   const [error, setError] = useState<string | null>(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [loginAlerts, setLoginAlertsState] = useState(initialLoginAlerts);
+  const [optimisticAccounts, removeOptimistically] = useOptimistic(
+  accounts,
+  (currentAccounts, accountId: string) =>
+    currentAccounts.filter((account) => account.id !== accountId),
+);
+
+const [isRemovingAccount, startRemovingAccount] = useTransition();
 const [pendingRevoke, setPendingRevoke] =
   useState<PendingRevokeAction>(null);
 const [removingAccountId, setRemovingAccountId] =
@@ -125,28 +132,28 @@ const hasHiddenLoginHistory =
     });
   }
 
-  
-
   async function handleRemoveAccount(
   accountId: string,
 ): Promise<void> {
-  if (isBusy || removingAccountId) {
+  if (isBusy || isRemovingAccount) {
     return;
   }
 
   setBusyKey(`account:${accountId}`);
   setError(null);
-  setRemovingAccountId(accountId);
 
-  try {
-    await removeAccountFromDevice(accountId, locale);
-    router.refresh();
-  } catch {
-    setRemovingAccountId(null);
-    setError(t("errorMessage"));
-  } finally {
-    setBusyKey(null);
-  }
+  startRemovingAccount(async () => {
+    removeOptimistically(accountId);
+
+    try {
+      await removeAccountFromDevice(accountId, locale);
+      router.refresh();
+    } catch {
+      setError(t("errorMessage"));
+    } finally {
+      setBusyKey(null);
+    }
+  });
 }
 
 function openRevokeConfirmation(
