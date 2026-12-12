@@ -2,7 +2,6 @@
 "use client";
 
 import {
-  LoaderCircle,
   Monitor,
   Smartphone,
   Trash2,
@@ -41,7 +40,7 @@ export default function ActiveSessionsSection({
           id="active-sessions-heading"
           className="text-base font-bold tracking-tight sm:text-lg"
         >
-          {t("activeSessions")}
+          {t("title")}
         </h2>
 
         {hasOtherSessions && (
@@ -52,7 +51,7 @@ export default function ActiveSessionsSection({
             className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-full border border-border px-4 text-sm font-semibold text-muted-foreground transition-colors hover:border-red-500/40 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30 sm:self-auto"
           >
             <Trash2 size={15} aria-hidden="true" />
-            {t("revokeAllOtherSessions")}
+            {t("terminateOtherSessions")}
           </button>
         )}
       </div>
@@ -60,7 +59,7 @@ export default function ActiveSessionsSection({
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
         {sessions.length === 0 ? (
           <p className="px-4 py-5 text-sm leading-6 text-muted-foreground sm:px-5">
-            {t("noActiveSessions")}
+            {t("noOtherSessions")}
           </p>
         ) : (
           <div className="divide-y divide-border/70">
@@ -105,8 +104,8 @@ export default function ActiveSessionsSection({
 
                       <div className="mt-1 space-y-1 text-sm leading-5 text-muted-foreground">
                         {session.ip && (
-                          <p>
-                            {t("ipAddress")}: {session.ip}
+                          <p dir="ltr" className="text-left">
+                            {session.ip}
                           </p>
                         )}
 
@@ -115,11 +114,12 @@ export default function ActiveSessionsSection({
                         )}
 
                         <p>
-                          {t("lastSeen")}:{" "}
-                          {formatDate(
-                            session.lastSeenAt ??
-                              session.createdAt,
-                          )}
+                          {t("lastSeen", {
+                            time: formatDate(
+                              session.lastSeenAt ??
+                                session.createdAt,
+                            ),
+                          })}
                         </p>
                       </div>
                     </div>
@@ -127,8 +127,8 @@ export default function ActiveSessionsSection({
                     {!isCurrent && (
                       <button
                         type="button"
-                        title={t("revokeSession")}
-                        aria-label={t("revokeSession")}
+                        title={t("terminateSession")}
+                        aria-label={t("terminateSession")}
                         disabled={isBusy}
                         onClick={() =>
                           onRevokeSession(session.id)
@@ -141,18 +141,6 @@ export default function ActiveSessionsSection({
                         />
                       </button>
                     )}
-                  </div>
-
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 pl-14 text-xs text-muted-foreground">
-                    <span>
-                      {t("createdAt")}:{" "}
-                      {formatDate(session.createdAt)}
-                    </span>
-
-                    <span>
-                      {t("expiresAt")}:{" "}
-                      {formatDate(session.expiresAt)}
-                    </span>
                   </div>
                 </div>
               );

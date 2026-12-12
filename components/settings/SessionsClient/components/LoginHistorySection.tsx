@@ -43,7 +43,7 @@ export default function LoginHistorySection({
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
         {loginHistory.length === 0 ? (
           <p className="px-4 py-5 text-sm leading-6 text-muted-foreground sm:px-5">
-            {t("noLoginHistory")}
+            {t("noHistory")}
           </p>
         ) : (
           <>
@@ -77,8 +77,8 @@ export default function LoginHistorySection({
 
                       <div className="mt-1 space-y-1 text-sm leading-5 text-muted-foreground">
                         {item.ip && (
-                          <p>
-                            {t("ipAddress")}: {item.ip}
+                          <p dir="ltr" className="text-left">
+                            {item.ip}
                           </p>
                         )}
 
@@ -101,7 +101,9 @@ export default function LoginHistorySection({
                   onClick={() => setShowAllHistory(true)}
                   className="min-h-10 rounded-full px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 >
-                  {t("showAll")}
+                  {t("showAllHistory", {
+                    count: loginHistory.length,
+                  })}
                 </button>
               </div>
             )}
