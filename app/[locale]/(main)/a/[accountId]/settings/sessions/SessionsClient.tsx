@@ -19,7 +19,7 @@ import {
   revokeSession,
   setLoginAlerts,
 } from "./actions";
-
+import SettingsLoadingSkeleton from "@/components/settings/SettingsLoadingSkeleton";
 type DateValue = Date | string;
 
 type ConnectedAccount = {
@@ -82,10 +82,26 @@ export default function SessionsClient({
   const [loginAlerts, setLoginAlertsState] = useState(initialLoginAlerts);
 const [pendingRevoke, setPendingRevoke] =
   useState<PendingRevokeAction>(null);
+const [removingAccountId, setRemovingAccountId] =
+  useState<string | null>(null);
 
   useEffect(() => {
     setLoginAlertsState(initialLoginAlerts);
   }, [initialLoginAlerts]);
+
+useEffect(() => {
+  if (!removingAccountId) {
+    return;
+  }
+
+  const accountStillExists = accounts.some(
+    (account) => account.id === removingAccountId,
+  );
+
+  if (!accountStillExists) {
+    setRemovingAccountId(null);
+  }
+}, [accounts, removingAccountId]);
 
   const isBusy = busyKey !== null;
   const isSavingLoginAlerts = busyKey === "login-alerts";
@@ -100,6 +116,8 @@ const [pendingRevoke, setPendingRevoke] =
 
   const hasHiddenLoginHistory =
     loginHistory.length > DEFAULT_HISTORY_LIMIT && !showAllHistory;
+
+
 
   function formatDate(value: DateValue): string {
     return format.dateTime(new Date(value), {
@@ -128,6 +146,28 @@ const [pendingRevoke, setPendingRevoke] =
       setBusyKey(null);
     }
   }
+
+  async function handleRemoveAccount(
+  accountId: string,
+): Promise<void> {
+  if (isBusy || removingAccountId) {
+    return;
+  }
+
+  setBusyKey(`account:${accountId}`);
+  setError(null);
+  setRemovingAccountId(accountId);
+
+  try {
+    await removeAccountFromDevice(accountId, locale);
+    router.refresh();
+  } catch {
+    setRemovingAccountId(null);
+    setError(t("errorMessage"));
+  } finally {
+    setBusyKey(null);
+  }
+}
 
 function openRevokeConfirmation(
   action: Exclude<PendingRevokeAction, null>,
@@ -270,11 +310,8 @@ async function handleConfirmRevocation(
       title={t("removeAccount")}
       aria-label={t("removeAccount")}
       disabled={isBusy}
- onClick={() =>
-  runAction(`account:${account.id}`, () =>
-    removeAccountFromDevice(account.id, locale),
-  )
-}
+onClick={() => handleRemoveAccount(account.id)}
+
       className="inline-flex min-h-11 min-w-11 items-center justify-center self-end rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
     >
       {accountBusy ? (
@@ -567,6 +604,11 @@ async function handleConfirmRevocation(
         onConfirm={handleConfirmRevocation}
         onCancel={closeRevokeConfirmation}
       />
+      {removingAccountId && (
+  <div className="fixed inset-0 z-[100] overflow-y-auto bg-background">
+    <SettingsLoadingSkeleton variant="sessions" />
+  </div>
+)}
     </div>
   );
 }
