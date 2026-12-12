@@ -114,10 +114,6 @@ useEffect(() => {
     ? loginHistory
     : loginHistory.slice(0, DEFAULT_HISTORY_LIMIT);
 
-  const hasHiddenLoginHistory =
-    loginHistory.length > DEFAULT_HISTORY_LIMIT && !showAllHistory;
-
-
 
   function formatDate(value: DateValue): string {
     return format.dateTime(new Date(value), {
@@ -126,26 +122,7 @@ useEffect(() => {
     });
   }
 
-  async function runAction(
-    key: string,
-    action: () => Promise<{ success: boolean }>,
-  ): Promise<void> {
-    if (isBusy) {
-      return;
-    }
-
-    setBusyKey(key);
-    setError(null);
-
-    try {
-      await action();
-      router.refresh();
-    } catch {
-      setError(t("errorMessage"));
-    } finally {
-      setBusyKey(null);
-    }
-  }
+  
 
   async function handleRemoveAccount(
   accountId: string,
