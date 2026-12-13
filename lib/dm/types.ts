@@ -1,3 +1,4 @@
+
 export interface DirectMessageReplyPayload {
   id: string;
   senderId: string;
@@ -18,6 +19,7 @@ export interface DirectMessageReplyPayload {
     image?: string | null;
   } | null;
 }
+
 export interface DirectMessageReactionPayload {
   userId: string;
   emoji: string;
@@ -27,6 +29,9 @@ export interface DirectMessagePayload {
   id: string;
   conversationId: string;
   senderId: string;
+  clientMessageId?: string | null;
+  sendStatus?: "sending" | "sent" | "failed";
+sendError?: string | null;
   content: string | null;
   mediaUrls: string[];
   createdAt: string | Date;
@@ -36,7 +41,6 @@ export interface DirectMessagePayload {
   replyToId?: string | null;
   replyTo?: DirectMessageReplyPayload | null;
   reactions?: DirectMessageReactionPayload[];
-
 }
 
 export interface MessageCursor {

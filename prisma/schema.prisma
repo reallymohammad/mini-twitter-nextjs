@@ -449,13 +449,14 @@ model UserConversation {
 }
 
 model Message {
-  id             String    @id @default(cuid())
-  conversationId String
-  senderId       String
-  content        String?
-  mediaUrls      String[]  @default([])
-  createdAt      DateTime  @default(now())
-  deletedAt      DateTime?
+  id              String    @id @default(cuid())
+  conversationId  String
+  senderId        String
+  clientMessageId String?   @unique @db.Uuid
+  content         String?
+  mediaUrls       String[]  @default([])
+  createdAt       DateTime  @default(now())
+  deletedAt       DateTime?
 
   // Reply
   replyToId String?

@@ -1,4 +1,4 @@
-//components\messages\ChatWindow\MessageGroup.tsx
+
 "use client";
 
 import MessageBubble from "../MessageBubble";
@@ -11,11 +11,16 @@ interface MessageGroupProps {
   items: MessageItem[];
   currentUserId: string;
   onMessageDeleted: (messageId: string) => void;
+  onRetry: (clientMessageId: string) => void;
+  onDeleteFailed: (clientMessageId: string) => void;
   selectionMode: boolean;
   selectedMessageIds: ReadonlySet<string>;
   onToggleMessageSelected: (messageId: string) => void;
   onStartSelection: (messageId: string) => void;
-  onToggleReaction: (messageId: string, emoji: string) => Promise<unknown>;
+  onToggleReaction: (
+    messageId: string,
+    emoji: string
+  ) => Promise<unknown>;
   onReply: (target: ReplyTarget) => void;
   onScrollToMessage: (messageId: string) => void;
 }
@@ -26,6 +31,8 @@ export default function MessageGroup({
   items,
   currentUserId,
   onMessageDeleted,
+  onRetry,
+  onDeleteFailed,
   selectionMode,
   selectedMessageIds,
   onToggleMessageSelected,
@@ -50,6 +57,8 @@ export default function MessageGroup({
           currentUserId={currentUserId}
           isMine={message.senderId === currentUserId}
           onDeleted={onMessageDeleted}
+          onRetry={onRetry}
+          onDeleteFailed={onDeleteFailed}
           selectionMode={selectionMode}
           isSelected={selectedMessageIds.has(message.id)}
           onToggleSelected={onToggleMessageSelected}

@@ -10,7 +10,7 @@ import type { MouseEvent, PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { format } from "date-fns";
-import { Check, CheckCheck } from "lucide-react";
+import { Check } from "lucide-react";
 import MessageStatus from "./message-bubble/MessageStatus";
 
 
@@ -38,6 +38,8 @@ const LONG_PRESS_MOVE_THRESHOLD = 10;
 export default function MessageBubble({
   accountId,
   message,
+  onRetry,
+onDeleteFailed,
   currentUserId,
   isMine,
   onDeleted,
@@ -107,11 +109,11 @@ export default function MessageBubble({
   }
 
   function openContextMenu() {
-    if (selectionMode || isDeleting || isHidden) return;
+  if (selectionMode || isDeleting || isHidden || isLocalPending) return;
 
-    setShowOptions(true);
-    setOpenReactionPicker(true);
-  }
+  setShowOptions(true);
+  setOpenReactionPicker(true);
+}
 
   function handleContextMenu(event: MouseEvent<HTMLDivElement>) {
     // Prevent the browser's native context menu.
@@ -122,40 +124,39 @@ export default function MessageBubble({
     openContextMenu();
   }
 
-  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (selectionMode || isDeleting || isHidden) return;
+ function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+  if (selectionMode || isDeleting || isHidden || isLocalPending) return;
 
-    if (event.pointerType !== "touch" && event.pointerType !== "pen") {
-      return;
-    }
-
-    const target = event.target;
-
-    // Do not trigger long press on interactive elements.
-    if (
-      target instanceof Element &&
-      target.closest(
-        "button, a, input, textarea, select, video, audio, [role='button'], [role='checkbox']"
-      )
-    ) {
-      return;
-    }
-
-    clearLongPress();
-    longPressTriggeredRef.current = false;
-
-    pointerStartRef.current = {
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-    };
-
-    longPressTimeoutRef.current = setTimeout(() => {
-      longPressTriggeredRef.current = true;
-      openContextMenu();
-      longPressTimeoutRef.current = null;
-    }, LONG_PRESS_DURATION);
+  if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+    return;
   }
+
+  const target = event.target;
+
+  if (
+    target instanceof Element &&
+    target.closest(
+      "button, a, input, textarea, select, video, audio, [role='button'], [role='checkbox']"
+    )
+  ) {
+    return;
+  }
+
+  clearLongPress();
+  longPressTriggeredRef.current = false;
+
+  pointerStartRef.current = {
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+  };
+
+  longPressTimeoutRef.current = setTimeout(() => {
+    longPressTriggeredRef.current = true;
+    openContextMenu();
+    longPressTimeoutRef.current = null;
+  }, LONG_PRESS_DURATION);
+}
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const start = pointerStartRef.current;
@@ -240,7 +241,9 @@ export default function MessageBubble({
   const formattedTime = Number.isNaN(createdAt.getTime())
     ? ""
     : format(createdAt, "HH:mm");
-
+const isSending = message.sendStatus === "sending";
+const isFailed = message.sendStatus === "failed";
+const isLocalPending = isSending || isFailed;
   async function handleCopy() {
     if (!message.content) return;
 
@@ -278,23 +281,25 @@ export default function MessageBubble({
   }
 
   function handleTriggerReply() {
-    closeContextMenu();
+  if (isLocalPending) return;
 
-    const senderName =
-      message.sender?.fullName ||
-      message.sender?.username ||
-      (isMine ? "You" : "User");
+  closeContextMenu();
 
-    onReply?.({
-      id: message.id,
-      senderName,
-      content: message.content,
-      hasMedia: message.mediaUrls.length > 0,
-    });
-  }
+  const senderName =
+    message.sender?.fullName ||
+    message.sender?.username ||
+    (isMine ? "You" : "User");
+
+  onReply?.({
+    id: message.id,
+    senderName,
+    content: message.content,
+    hasMedia: message.mediaUrls.length > 0,
+  });
+}
 
   async function handleEmojiClick(emoji: string): Promise<void> {
-    if (isReactionPending || !onToggleReaction) {
+  if (isLocalPending || isReactionPending || !onToggleReaction) {
       throw new Error("Reaction is unavailable.");
     }
 
@@ -311,15 +316,19 @@ export default function MessageBubble({
     }
   }
 
-  function openDeleteConfirmation(scope: DeleteScope) {
-    if (isDeleting || (scope === "everyone" && !isMine)) {
-      return;
-    }
-
-    setDeleteError(null);
-    closeContextMenu();
-    setDeleteScope(scope);
+ function openDeleteConfirmation(scope: DeleteScope) {
+  if (
+    isLocalPending ||
+    isDeleting ||
+    (scope === "everyone" && !isMine)
+  ) {
+    return;
   }
+
+  setDeleteError(null);
+  closeContextMenu();
+  setDeleteScope(scope);
+}
 
   function closeDeleteConfirmation() {
     if (!isDeleting) {
@@ -328,7 +337,7 @@ export default function MessageBubble({
   }
 
   function confirmDelete() {
-    if (!deleteScope || isDeleting) return;
+if (!deleteScope || isDeleting || isLocalPending) return;
 
     const scope = deleteScope;
 
@@ -387,8 +396,8 @@ await deleteMessageForMe(accountId, message.id);
           showOptions && "z-40"
         )}
       >
-        {selectionMode ? (
-          <div
+{selectionMode && !isLocalPending ? (
+            <div
             role="checkbox"
             tabIndex={0}
             aria-label={t("selectMessage")}
@@ -419,44 +428,48 @@ await deleteMessageForMe(accountId, message.id);
             {content}
           </div>
         ) : (
-          <div className="relative flex max-w-full flex-col">
-            <div className="relative max-w-full">
-              {content}
+        <div className="relative flex max-w-full flex-col">
+  <div className="relative max-w-full">
+    {content}
 
-              <MessageActions
-                optionsRef={optionsRef}
-                isMine={isMine}
-                hasContent={Boolean(message.content)}
-                isDeleting={isDeleting}
-                isCopied={isCopied}
-                showOptions={showOptions}
-                onToggleOptions={() => {
-                  setShowOptions((previous) => !previous);
-                  setOpenReactionPicker(false);
-                }}
-                onShowReactionPicker={() => {
-                  setShowOptions(true);
-                  setOpenReactionPicker(true);
-                }}
-                onReply={handleTriggerReply}
-                onCopy={handleCopy}
-                onStartSelection={() => {
-                  closeContextMenu();
-                  onStartSelection(message.id);
-                }}
-                onOpenDelete={openDeleteConfirmation}
-              />
-            </div>
+    {!isLocalPending && (
+      <MessageActions
+        optionsRef={optionsRef}
+        isMine={isMine}
+        hasContent={Boolean(message.content)}
+        isDeleting={isDeleting}
+        isCopied={isCopied}
+        showOptions={showOptions}
+        onToggleOptions={() => {
+          setShowOptions((previous) => !previous);
+          setOpenReactionPicker(false);
+        }}
+        onShowReactionPicker={() => {
+          setShowOptions(true);
+          setOpenReactionPicker(true);
+        }}
+        onReply={handleTriggerReply}
+        onCopy={handleCopy}
+        onStartSelection={() => {
+          closeContextMenu();
+          onStartSelection(message.id);
+        }}
+        onOpenDelete={openDeleteConfirmation}
+      />
+    )}
+  </div>
 
-            <MessageReactions
-              reactions={message.reactions}
-              currentUserId={currentUserId}
-              isMine={isMine}
-              isReactionPending={isReactionPending}
-              onEmojiClick={handleEmojiClick}
-              openPicker={openReactionPicker}
-            />
-          </div>
+  {!isLocalPending && (
+    <MessageReactions
+      reactions={message.reactions}
+      currentUserId={currentUserId}
+      isMine={isMine}
+      isReactionPending={isReactionPending}
+      onEmojiClick={handleEmojiClick}
+      openPicker={openReactionPicker}
+    />
+  )}
+</div>
         )}
 
         {deleteError && (
@@ -470,12 +483,50 @@ await deleteMessageForMe(accountId, message.id);
 
     {formattedTime && (
   <div className="mt-1 flex items-center gap-1 px-1 text-[10px] text-muted-foreground">
-    <time dateTime={createdAt.toISOString()}>{formattedTime}</time>
+    <time dateTime={createdAt.toISOString()}>
+      {formattedTime}
+    </time>
 
-    <MessageStatus
-      isMine={isMine}
-      isSeen={message.isSeen}
-    />
+    {isFailed ? (
+      <div className="flex items-center gap-2">
+        <MessageStatus
+          isMine={isMine}
+          sendStatus="failed"
+        />
+
+        <button
+          type="button"
+          onClick={() => {
+            if (message.clientMessageId) {
+              onRetry?.(message.clientMessageId);
+            }
+          }}
+          className="font-medium text-primary hover:underline"
+          disabled={!message.clientMessageId}
+        >
+          Retry
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (message.clientMessageId) {
+              onDeleteFailed?.(message.clientMessageId);
+            }
+          }}
+          className="font-medium text-destructive hover:underline"
+          disabled={!message.clientMessageId}
+        >
+          Delete
+        </button>
+      </div>
+    ) : (
+      <MessageStatus
+        isMine={isMine}
+        isSeen={message.isSeen}
+        sendStatus={isSending ? "sending" : undefined}
+      />
+    )}
   </div>
 )}
 

@@ -159,18 +159,20 @@ function ChatWindowContent({
   );
 
   const {
-    messages,
-    isRecipientTyping,
-    isRecipientOnline,
-    blockStatus,
-    retryBlockCheck,
-    forceBlock,
-    handleMessageSent,
-    handleTypingChange,
-    handleDeleteConversation,
-    isDeletingConversation,
-    handleToggleReaction,
-  } = useChatRealtime({
+  messages,
+  isRecipientTyping,
+  isRecipientOnline,
+  blockStatus,
+  retryBlockCheck,
+  forceBlock,
+  enqueueMessage,
+  retryMessage,
+  deleteFailedMessage,
+  handleTypingChange,
+  handleDeleteConversation,
+  isDeletingConversation,
+  handleToggleReaction,
+} = useChatRealtime({
   conversationId,
   currentUserId,
   recipientId: recipient.id,
@@ -205,15 +207,27 @@ function ChatWindowContent({
     });
   }, [visibleMessages]);
 
-  const selectedMessages = visibleMessages.filter((message) =>
+ const selectableMessages = useMemo(
+  () =>
+    visibleMessages.filter(
+      (message) =>
+        !message.sendStatus ||
+        message.sendStatus === "sent"
+    ),
+  [visibleMessages]
+);
+
+const selectedMessages = selectableMessages.filter((message) =>
+  selectedMessageIds.has(message.id)
+);
+
+const allVisibleSelected =
+  selectableMessages.length > 0 &&
+  selectableMessages.every((message) =>
     selectedMessageIds.has(message.id)
   );
 
-  const allVisibleSelected =
-    visibleMessages.length > 0 &&
-    visibleMessages.every((message) =>
-      selectedMessageIds.has(message.id)
-    );
+ 
 
   const canDeleteSelectedForEveryone =
     selectedMessages.length > 0 &&
@@ -272,17 +286,17 @@ function ChatWindowContent({
   }
 
   function toggleSelectAll() {
-    if (isDeletingSelected) return;
+  if (isDeletingSelected) return;
 
-    setBulkDeleteError(null);
-    setSelectedMessageIds(
-      allVisibleSelected
-        ? new Set()
-        : new Set(
-            visibleMessages.map((message) => message.id)
-          )
-    );
-  }
+  setBulkDeleteError(null);
+  setSelectedMessageIds(
+    allVisibleSelected
+      ? new Set()
+      : new Set(
+          selectableMessages.map((message) => message.id)
+        )
+  );
+}
 
   const handleScrollToMessage = useCallback((messageId: string) => {
     const element = document.getElementById(`message-${messageId}`);
@@ -408,7 +422,7 @@ function ChatWindowContent({
             type="button"
             onClick={toggleSelectAll}
             disabled={
-              visibleMessages.length === 0 ||
+  selectableMessages.length === 0 ||
               isDeletingSelected
             }
             className="rounded-lg border border-border px-2.5 py-1.5 text-xs transition hover:bg-muted disabled:opacity-50"
@@ -474,24 +488,26 @@ function ChatWindowContent({
       )}
 
       <MessageList
-        accountId={accountId}
-        messages={visibleMessages}
-        currentUserId={currentUserId}
-        isRecipientTyping={isRecipientTyping}
-        containerRef={messagesContainerRef}
-        endRef={messagesEndRef}
-        onScroll={handleScroll}
-        showScrollBottomButton={showScrollBottomButton}
-        onScrollToBottom={() => scrollToBottom("smooth")}
-        onMessageDeleted={handleMessageDeleted}
-        selectionMode={selectionMode}
-        selectedMessageIds={selectedMessageIds}
-        onToggleMessageSelected={toggleMessageSelected}
-        onStartSelection={startSelection}
-        onToggleReaction={handleToggleReaction}
-        onReply={(target) => setReplyingTo(target)}
-        onScrollToMessage={handleScrollToMessage}
-      />
+  accountId={accountId}
+  messages={visibleMessages}
+  currentUserId={currentUserId}
+  isRecipientTyping={isRecipientTyping}
+  containerRef={messagesContainerRef}
+  endRef={messagesEndRef}
+  onScroll={handleScroll}
+  showScrollBottomButton={showScrollBottomButton}
+  onScrollToBottom={() => scrollToBottom("smooth")}
+  onMessageDeleted={handleMessageDeleted}
+  onRetry={retryMessage}
+  onDeleteFailed={deleteFailedMessage}
+  selectionMode={selectionMode}
+  selectedMessageIds={selectedMessageIds}
+  onToggleMessageSelected={toggleMessageSelected}
+  onStartSelection={startSelection}
+  onToggleReaction={handleToggleReaction}
+  onReply={(target) => setReplyingTo(target)}
+  onScrollToMessage={handleScrollToMessage}
+/>
 
       <div className="border-t border-border bg-background/95 p-3 backdrop-blur">
         {blockStatus === "blocked" ? (
@@ -531,8 +547,7 @@ function ChatWindowContent({
             draft={draft}
             onDraftChange={setDraft}
             onTypingChange={handleTypingChange}
-            onMessageSent={handleMessageSent}
-            onBlockError={forceBlock}
+onEnqueueMessage={enqueueMessage}
             replyingTo={replyingTo}
             onCancelReply={() => setReplyingTo(null)}
           />

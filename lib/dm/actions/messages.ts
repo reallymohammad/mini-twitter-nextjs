@@ -1,6 +1,6 @@
 //lib\dm\actions\messages.ts
 "use server";
-
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { MessageCursor } from "@/lib/dm/types";
 import { revalidatePath } from "next/cache";
@@ -14,15 +14,30 @@ import {
 export async function sendDirectMessage(input: {
   accountId: string;
   conversationId: string;
+  clientMessageId: string;
   content?: string | null;
   mediaUrls?: string[];
   replyToId?: string | null;
 }) {
-const senderId = await requireAccountUserId(input.accountId);
+  const senderId = await requireAccountUserId(input.accountId);
 
-  if (!input?.conversationId || typeof input.conversationId !== "string") {
-    throw new Error("شناسهٔ گفتگو معتبر نیست.");
+  if (
+  !input?.conversationId ||
+  typeof input.conversationId !== "string"
+) {
+  throw new Error("شناسهٔ گفتگو معتبر نیست.");
+}
+
+  if (
+    typeof input.clientMessageId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      input.clientMessageId
+    )
+  ) {
+    throw new Error("شناسه پیام معتبر نیست.");
   }
+
+  // ادامه اعتبارسنجی‌های فعلی بدون تغییر
 
   const content =
     typeof input.content === "string" ? input.content.trim() : null;
@@ -84,14 +99,7 @@ const senderId = await requireAccountUserId(input.accountId);
     throw new Error("کاربر مقصد در دسترس نیست.");
   }
 
-  try {
-    await assertNoBlock(prisma, senderId, recipient.userId);
-  } catch (error) {
-    if (error instanceof BlockedConversationError) {
-      return { status: "blocked" as const };
-    }
-    throw error;
-  }
+ 
 
   let validReplyToId: string | null = null;
 
@@ -109,12 +117,73 @@ const senderId = await requireAccountUserId(input.accountId);
       validReplyToId = parentMsg.id;
     }
   }
+const existingMessage = await prisma.message.findUnique({
+  where: {
+    clientMessageId: input.clientMessageId,
+  },
+  include: {
+    sender: {
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        avatarUrl: true,
+      },
+    },
+    replyTo: {
+      select: {
+        id: true,
+        content: true,
+        mediaUrls: true,
+        senderId: true,
+        deletedAt: true,
+        sender: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+          },
+        },
+      },
+    },
+    reactions: {
+      select: {
+        userId: true,
+        emoji: true,
+      },
+    },
+  },
+});
 
-  const result = await prisma.$transaction(
+if (existingMessage) {
+  if (
+    existingMessage.senderId !== senderId ||
+    existingMessage.conversationId !== input.conversationId
+  ) {
+    throw new Error("شناسه پیام قبلاً استفاده شده است.");
+  }
+
+  return {
+    status: "sent" as const,
+    message: existingMessage,
+  };
+}
+ try {
+  await assertNoBlock(prisma, senderId, recipient.userId);
+} catch (error) {
+  if (error instanceof BlockedConversationError) {
+    return { status: "blocked" as const };
+  }
+  throw error;
+}
+
+const createMessage = () =>
+  prisma.$transaction(
     async (tx) => {
       const message = await tx.message.create({
         data: {
           conversationId: input.conversationId,
+          clientMessageId: input.clientMessageId,
           senderId,
           content,
           mediaUrls,
@@ -170,7 +239,70 @@ const senderId = await requireAccountUserId(input.accountId);
     { maxWait: 10000, timeout: 20000 },
   );
 
-  return { status: "sent" as const, message: result.message };
+let result: Awaited<ReturnType<typeof createMessage>>;
+
+try {
+  result = await createMessage();
+} catch (error) {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  ) {
+    const duplicateMessage = await prisma.message.findUnique({
+      where: {
+        clientMessageId: input.clientMessageId,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            avatarUrl: true,
+          },
+        },
+        replyTo: {
+          select: {
+            id: true,
+            content: true,
+            mediaUrls: true,
+            senderId: true,
+            deletedAt: true,
+            sender: {
+              select: {
+                id: true,
+                username: true,
+                fullName: true,
+              },
+            },
+          },
+        },
+        reactions: {
+          select: {
+            userId: true,
+            emoji: true,
+          },
+        },
+      },
+    });
+
+    if (
+      duplicateMessage &&
+      duplicateMessage.senderId === senderId &&
+      duplicateMessage.conversationId === input.conversationId
+    ) {
+      return {
+        status: "sent" as const,
+        message: duplicateMessage,
+      };
+    }
+  }
+
+  throw error;
+}
+
+return { status: "sent" as const, message: result.message };
+
 }
 
 export async function getMessagesSince(
@@ -235,6 +367,7 @@ export async function getMessagesSince(
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: 201,
+    
     include: {
       sender: {
         select: {

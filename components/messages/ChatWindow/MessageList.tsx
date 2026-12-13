@@ -1,4 +1,4 @@
-//components\messages\ChatWindow\MessageList.tsx
+
 "use client";
 
 import {
@@ -24,11 +24,16 @@ interface MessageListProps {
   showScrollBottomButton: boolean;
   onScrollToBottom: () => void;
   onMessageDeleted: (messageId: string) => void;
+  onRetry: (clientMessageId: string) => void;
+  onDeleteFailed: (clientMessageId: string) => void;
   selectionMode: boolean;
   selectedMessageIds: ReadonlySet<string>;
   onToggleMessageSelected: (messageId: string) => void;
   onStartSelection: (messageId: string) => void;
-  onToggleReaction: (messageId: string, emoji: string) => Promise<unknown>;
+  onToggleReaction: (
+    messageId: string,
+    emoji: string
+  ) => Promise<unknown>;
   onReply: (target: ReplyTarget) => void;
   onScrollToMessage: (messageId: string) => void;
 }
@@ -52,6 +57,8 @@ function MessageList({
   showScrollBottomButton,
   onScrollToBottom,
   onMessageDeleted,
+  onRetry,
+  onDeleteFailed,
   selectionMode,
   selectedMessageIds,
   onToggleMessageSelected,
@@ -124,6 +131,8 @@ function MessageList({
             items={group.items}
             currentUserId={currentUserId}
             onMessageDeleted={onMessageDeleted}
+            onRetry={onRetry}
+            onDeleteFailed={onDeleteFailed}
             selectionMode={selectionMode}
             selectedMessageIds={selectedMessageIds}
             onToggleMessageSelected={onToggleMessageSelected}

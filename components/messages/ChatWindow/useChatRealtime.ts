@@ -16,6 +16,7 @@ import {
   getMessagesSince,
   getConversationBlockStatus,
   toggleMessageReaction,
+  sendDirectMessage,
 } from "@/lib/dm/actions";
 import type {
   DirectMessagePayload,
@@ -55,6 +56,17 @@ interface UseChatRealtimeOptions {
   locale: string;
   accountId: string;
   onMessageReceived: (message: DirectMessagePayload) => void;
+}
+
+export interface QueuedMessageInput {
+  clientMessageId: string;
+  content: string;
+  replyToId: string | null;
+  mediaUrls: string[];
+}
+
+interface SendQueueItem {
+  clientMessageId: string;
 }
 
 function comparePositions(
@@ -172,7 +184,17 @@ export function useChatRealtime({
   const mountedRef = useRef(false);
   const pendingBroadcastsRef =
     useRef<DirectMessagePayload[]>([]);
+const sendQueueRef = useRef<SendQueueItem[]>([]);
 
+const sendPayloadsRef = useRef(
+  new Map<string, QueuedMessageInput>()
+);
+
+const activeSendIdsRef = useRef<Set<string>>(
+  new Set()
+);
+
+const processingSendQueueRef = useRef(false);
   const deletedMessageIdsRef = useRef<Set<string>>(
     new Set()
   );
@@ -291,86 +313,104 @@ export function useChatRealtime({
   );
 
   const appendOrUpdateMessage = useCallback(
-    (incoming: DirectMessagePayload) => {
+  (incoming: DirectMessagePayload) => {
+    if (
+      !incoming ||
+      typeof incoming.id !== "string" ||
+      !incoming.id ||
+      incoming.conversationId !== conversationId
+    ) {
+      return;
+    }
+
+    if (incoming.deletedAt) {
+      removeDeletedMessage(incoming.id);
+      return;
+    }
+
+    if (deletedMessageIdsRef.current.has(incoming.id)) {
+      return;
+    }
+
+    const normalized = normalizeMessage(
+      incoming,
+      conversationId
+    );
+
+    setMessages((previous) => {
       if (
-        !incoming ||
-        typeof incoming.id !== "string" ||
-        !incoming.id ||
-        incoming.conversationId !== conversationId
+        deletedMessageIdsRef.current.has(normalized.id)
       ) {
-        return;
+        return previous;
       }
 
-      if (incoming.deletedAt) {
-        removeDeletedMessage(incoming.id);
-        return;
-      }
-
-      if (deletedMessageIdsRef.current.has(incoming.id)) {
-        return;
-      }
-
-      const normalized = normalizeMessage(
-        incoming,
-        conversationId
+      const matchingMessages = previous.filter(
+        (message) =>
+          message.id === normalized.id ||
+          (
+            Boolean(incoming.clientMessageId) &&
+            message.clientMessageId === incoming.clientMessageId
+          )
       );
 
-      setMessages((previous) => {
-        if (
-          deletedMessageIdsRef.current.has(normalized.id)
-        ) {
-          return previous;
-        }
-
-        const index = previous.findIndex(
-          (message) => message.id === normalized.id
-        );
-
-        if (index !== -1) {
-          const updated = [...previous];
-          const existing = updated[index];
-
-          updated[index] = {
-            ...existing,
-            ...normalized,
-            readAt:
-              normalized.readAt ?? existing.readAt,
-            isSeen: Boolean(
-              existing.isSeen || normalized.isSeen
-            ),
-            replyToId:
-              incoming.replyToId === undefined
-                ? existing.replyToId
-                : normalized.replyToId,
-            replyTo:
-              incoming.replyTo === undefined &&
-              (incoming.replyToId === undefined ||
-                incoming.replyToId ===
-                  existing.replyToId)
-                ? existing.replyTo
-                : normalized.replyTo,
-            reactions:
-              incoming.reactions === undefined
-                ? existing.reactions
-                : normalized.reactions,
-          };
-
-          return updated;
-        }
-
+      if (matchingMessages.length === 0) {
         return [...previous, normalized].sort(
           comparePositions
         );
-      });
+      }
 
-      onMessageReceived(incoming);
-    },
-    [
-      conversationId,
-      onMessageReceived,
-      removeDeletedMessage,
-    ]
-  );
+      const existing = matchingMessages[0];
+
+      const merged: MessageItem = {
+        ...existing,
+        ...normalized,
+        sendStatus: "sent",
+        sendError: null,
+        readAt:
+          normalized.readAt ?? existing.readAt,
+        isSeen: Boolean(
+          existing.isSeen || normalized.isSeen
+        ),
+        replyToId:
+          incoming.replyToId === undefined
+            ? existing.replyToId
+            : normalized.replyToId,
+        replyTo:
+          incoming.replyTo === undefined &&
+          (
+            incoming.replyToId === undefined ||
+            incoming.replyToId === existing.replyToId
+          )
+            ? existing.replyTo
+            : normalized.replyTo,
+        reactions:
+          incoming.reactions === undefined
+            ? existing.reactions
+            : normalized.reactions,
+      };
+
+      const remaining = previous.filter(
+        (message) =>
+          message.id !== normalized.id &&
+          (
+            !incoming.clientMessageId ||
+            message.clientMessageId !== incoming.clientMessageId
+          )
+      );
+
+      return [...remaining, merged].sort(
+        comparePositions
+      );
+    });
+
+    onMessageReceived(incoming);
+  },
+  [
+    conversationId,
+    onMessageReceived,
+    removeDeletedMessage,
+  ]
+);
 
   const enqueueBroadcast = useCallback(
     (message: DirectMessagePayload) => {
@@ -555,6 +595,256 @@ export function useChatRealtime({
       conversationId,
     ]
   );
+
+const runSendQueue = useCallback(async () => {
+  if (processingSendQueueRef.current) {
+    return;
+  }
+
+  processingSendQueueRef.current = true;
+
+  try {
+    while (
+      mountedRef.current &&
+      sendQueueRef.current.length > 0
+    ) {
+      const item = sendQueueRef.current.shift();
+
+      if (!item) continue;
+
+      const payload = sendPayloadsRef.current.get(
+        item.clientMessageId
+      );
+
+      if (!payload) {
+        activeSendIdsRef.current.delete(
+          item.clientMessageId
+        );
+        continue;
+      }
+
+      try {
+        const result = await sendDirectMessage({
+          accountId,
+          conversationId,
+          clientMessageId: payload.clientMessageId,
+          content: payload.content,
+          replyToId: payload.replyToId,
+          mediaUrls: payload.mediaUrls,
+        });
+
+        if (!mountedRef.current) {
+          return;
+        }
+
+        if (result.status === "blocked") {
+          forceBlock();
+
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.clientMessageId ===
+                item.clientMessageId &&
+              message.sendStatus !== "sent"
+                ? {
+                    ...message,
+                    sendStatus: "failed",
+                    sendError: "Message blocked.",
+                  }
+                : message
+            )
+          );
+
+          continue;
+        }
+
+        const confirmedMessage = {
+          ...result.message,
+          clientMessageId: item.clientMessageId,
+          sendStatus: "sent" as const,
+          sendError: null,
+        };
+
+        sendPayloadsRef.current.delete(
+          item.clientMessageId
+        );
+
+        handleMessageSent(confirmedMessage);
+      } catch (error) {
+        console.error(
+          "[DM Queue] Message send failed:",
+          error
+        );
+
+        if (mountedRef.current) {
+          const errorMessage =
+            error instanceof Error
+              ? error.message
+              : "Failed to send message.";
+
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.clientMessageId ===
+                item.clientMessageId &&
+              message.sendStatus !== "sent"
+                ? {
+                    ...message,
+                    sendStatus: "failed",
+                    sendError: errorMessage,
+                  }
+                : message
+            )
+          );
+        }
+      } finally {
+        activeSendIdsRef.current.delete(
+          item.clientMessageId
+        );
+      }
+    }
+  } finally {
+    processingSendQueueRef.current = false;
+  }
+}, [
+  accountId,
+  conversationId,
+  forceBlock,
+  handleMessageSent,
+]);
+
+const enqueueMessage = useCallback(
+  (input: QueuedMessageInput) => {
+    if (
+      !input.clientMessageId ||
+      sendPayloadsRef.current.has(input.clientMessageId)
+    ) {
+      return;
+    }
+
+    const payload: QueuedMessageInput = {
+      ...input,
+      content: input.content.trim(),
+      mediaUrls: input.mediaUrls ?? [],
+    };
+
+    if (
+      !payload.content &&
+      payload.mediaUrls.length === 0
+    ) {
+      return;
+    }
+
+    sendPayloadsRef.current.set(
+      payload.clientMessageId,
+      payload
+    );
+
+    activeSendIdsRef.current.add(
+      payload.clientMessageId
+    );
+
+    const optimisticMessage: MessageItem = {
+      id: `local:${payload.clientMessageId}`,
+      clientMessageId: payload.clientMessageId,
+      conversationId,
+      senderId: currentUserId,
+      content: payload.content || null,
+      mediaUrls: payload.mediaUrls,
+      createdAt: new Date().toISOString(),
+      readAt: null,
+      isSeen: false,
+      deletedAt: null,
+      replyToId: payload.replyToId,
+      replyTo: null,
+      reactions: [],
+      sendStatus: "sending",
+      sendError: null,
+    };
+
+    setMessages((previous) => {
+      if (
+        previous.some(
+          (message) =>
+            message.clientMessageId ===
+            payload.clientMessageId
+        )
+      ) {
+        return previous;
+      }
+
+      return [...previous, optimisticMessage].sort(
+        comparePositions
+      );
+    });
+
+    sendQueueRef.current.push({
+      clientMessageId: payload.clientMessageId,
+    });
+
+    void runSendQueue();
+  },
+  [conversationId, currentUserId, runSendQueue]
+);
+
+const retryMessage = useCallback(
+  (clientMessageId: string) => {
+    const payload =
+      sendPayloadsRef.current.get(clientMessageId);
+
+    if (
+      !payload ||
+      activeSendIdsRef.current.has(clientMessageId)
+    ) {
+      return;
+    }
+
+    activeSendIdsRef.current.add(clientMessageId);
+
+    setMessages((previous) =>
+      previous.map((message) =>
+        message.clientMessageId === clientMessageId
+          ? {
+              ...message,
+              sendStatus: "sending",
+              sendError: null,
+            }
+          : message
+      )
+    );
+
+    sendQueueRef.current.push({
+      clientMessageId,
+    });
+
+    void runSendQueue();
+  },
+  [runSendQueue]
+);
+
+const deleteFailedMessage = useCallback(
+  (clientMessageId: string) => {
+    if (
+      activeSendIdsRef.current.has(clientMessageId)
+    ) {
+      return;
+    }
+
+    sendQueueRef.current =
+      sendQueueRef.current.filter(
+        (item) =>
+          item.clientMessageId !== clientMessageId
+      );
+
+    sendPayloadsRef.current.delete(clientMessageId);
+
+    setMessages((previous) =>
+      previous.filter(
+        (message) =>
+          message.clientMessageId !== clientMessageId
+      )
+    );
+  },
+  []
+);
 
   const handleTypingChange = useCallback(
     (isTyping: boolean) => {
@@ -1139,17 +1429,22 @@ const result = await markConversationAsRead(accountId, conversationId);
       );
     }, [conversationId, locale, accountId, router]);
 
-  return {
-    messages,
-    isRecipientTyping,
-    isRecipientOnline,
-    blockStatus,
-    retryBlockCheck,
-    forceBlock,
-    handleMessageSent,
-    handleTypingChange,
-    handleDeleteConversation,
-    isDeletingConversation,
-    handleToggleReaction,
-  };
+ return {
+  messages,
+  isRecipientTyping,
+  isRecipientOnline,
+  blockStatus,
+  retryBlockCheck,
+  forceBlock,
+
+  handleMessageSent,
+  enqueueMessage,
+  retryMessage,
+  deleteFailedMessage,
+
+  handleTypingChange,
+  handleDeleteConversation,
+  isDeletingConversation,
+  handleToggleReaction,
+};
 }

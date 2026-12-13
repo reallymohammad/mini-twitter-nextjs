@@ -1,8 +1,12 @@
+
 export type DeleteScope = "me" | "everyone";
 
 export interface DirectMessage {
   id: string;
   senderId: string;
+  clientMessageId?: string | null;
+  sendStatus?: "sending" | "sent" | "failed";
+  sendError?: string | null;
   content: string | null;
   mediaUrls: string[];
   createdAt: Date | string;
@@ -32,20 +36,27 @@ export interface MessageBubbleProps {
   message: DirectMessage;
   currentUserId: string;
   isMine: boolean;
+
+  onRetry?: (clientMessageId: string) => void;
+  onDeleteFailed?: (clientMessageId: string) => void;
   onDeleted?: (messageId: string) => void;
+
   selectionMode: boolean;
   isSelected: boolean;
   onToggleSelected: (messageId: string) => void;
   onStartSelection: (messageId: string) => void;
+
   onToggleReaction?: (
     messageId: string,
     emoji: string
   ) => Promise<unknown>;
+
   onReply?: (target: {
     id: string;
     senderName: string;
     content: string | null;
     hasMedia?: boolean;
   }) => void;
+
   onScrollToMessage?: (messageId: string) => void;
 }
