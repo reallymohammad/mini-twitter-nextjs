@@ -409,6 +409,12 @@
     "title": "Select a conversation",
     "description": "Choose a conversation from the list, or start a new one."
   },
+
+  "messagesSessionStatus": {
+  "conflict": "Another session is active on this device. Please resolve the session conflict.",
+  "rotation": "Your session is being refreshed. Please wait a moment.",
+  "temporaryError": "A temporary security check failed. Please try again."
+},
    "notificationSettings": {
   "title": "Notification settings",
   "description": "Choose who can trigger each type of notification.",

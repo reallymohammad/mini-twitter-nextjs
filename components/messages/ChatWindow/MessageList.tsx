@@ -1,3 +1,4 @@
+//components\messages\ChatWindow\MessageList.tsx
 "use client";
 
 import {
@@ -13,6 +14,7 @@ import type { MessageItem } from "./useChatRealtime";
 import type { ReplyTarget } from "../MessageInput";
 
 interface MessageListProps {
+  accountId: string;
   messages: MessageItem[];
   currentUserId: string;
   isRecipientTyping: boolean;
@@ -40,6 +42,7 @@ function getLocalDateKey(date: Date) {
 }
 
 function MessageList({
+  accountId,
   messages,
   currentUserId,
   isRecipientTyping,
@@ -115,6 +118,7 @@ function MessageList({
       >
         {groupedMessages.map((group) => (
           <MessageGroup
+            accountId={accountId}
             key={group.dateKey}
             dateLabel={group.dateLabel}
             items={group.items}

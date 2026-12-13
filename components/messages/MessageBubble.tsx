@@ -36,6 +36,7 @@ const LONG_PRESS_DURATION = 500;
 const LONG_PRESS_MOVE_THRESHOLD = 10;
 
 export default function MessageBubble({
+  accountId,
   message,
   currentUserId,
   isMine,
@@ -334,9 +335,9 @@ export default function MessageBubble({
     startDeleteTransition(async () => {
       try {
         if (scope === "everyone") {
-          await deleteDirectMessage(message.id);
+await deleteDirectMessage(accountId, message.id);
         } else {
-          await deleteMessageForMe(message.id);
+await deleteMessageForMe(accountId, message.id);
         }
 
         setDeleteScope(null);

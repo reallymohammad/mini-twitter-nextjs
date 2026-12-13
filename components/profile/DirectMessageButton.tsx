@@ -23,21 +23,33 @@ export default function DirectMessageButton({
   const [isPending, startTransition] = useTransition();
 
   function handleDirectMessage() {
-    startTransition(async () => {
-      try {
-        const result = await startDirectConversation(recipientUserId);
-        if (result?.conversationId) {
-          router.push(`/${locale}/a/${accountId}/messages/${result.conversationId}`);
-        }
-      } catch (error: unknown) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "امکان ارسال پیام به این کاربر وجود ندارد.";
-        window.alert(message);
-      }
-    });
+  if (!accountId) {
+    router.push(`/${locale}/login`);
+    return;
   }
+
+  startTransition(async () => {
+    try {
+      const result = await startDirectConversation(
+        accountId,
+        recipientUserId,
+      );
+
+      if (result?.conversationId) {
+        router.push(
+          `/${locale}/a/${accountId}/messages/${result.conversationId}`,
+        );
+      }
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "امکان ارسال پیام به این کاربر وجود ندارد.";
+
+      window.alert(message);
+    }
+  });
+}
 
   return (
     <button

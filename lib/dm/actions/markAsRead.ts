@@ -2,14 +2,14 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireCurrentUserId } from "./helpers";
+import { requireAccountUserId } from "./helpers";
 
-export async function markConversationAsRead(conversationId: string) {
+export async function markConversationAsRead(
+  accountId: string,
+  conversationId: string,
+) {
   if (!conversationId) return null;
-
-  // هویت کاربر را از نشست معتبر سمت سرور دریافت می‌کنیم
-  const userId = await requireCurrentUserId();
-
+  const userId = await requireAccountUserId(accountId);
   // بررسی تنظیمات رسید خواندن
   const settings = await prisma.userSettings.findUnique({
     where: { userId },

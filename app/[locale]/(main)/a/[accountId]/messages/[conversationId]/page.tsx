@@ -1,7 +1,9 @@
+//app\[locale]\(main)\a\[accountId]\messages\[conversationId]\page.tsx
 import { notFound, redirect } from "next/navigation";
+
 import ChatWindow from "@/components/messages/ChatWindow/ChatWindow";
-import { getConversationDetails } from "@/lib/dm/actions";
-import { getCurrentAccountContext } from "@/lib/session";
+import { getConversationDetailsForUser } from "@/lib/dm/queries/conversationDetails";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 
 interface PageProps {
   params: Promise<{
@@ -11,21 +13,36 @@ interface PageProps {
   }>;
 }
 
-export default async function ConversationPage({ params }: PageProps) {
+export default async function ConversationPage({
+  params,
+}: PageProps) {
   const { locale, accountId, conversationId } = await params;
 
-  const context = await getCurrentAccountContext();
+  const auth = await readAccountSession(accountId);
 
-  if (!context) {
-    redirect(`/${locale}/login`);
+  switch (auth.status) {
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      redirect(`/${locale}/login`);
+
+    case "ACCOUNT_MISMATCH":
+      notFound();
+
+    case "ROTATION_IN_PROGRESS":
+    case "INSTALLATION_CONFLICT":
+    case "TEMPORARY_ERROR":
+      // وضعیت‌ها در MessagesLayout مدیریت می‌شوند.
+      // اینجا نباید اطلاعات گفتگو واکشی شود.
+      return null;
+
+    case "AUTHENTICATED":
+      break;
   }
 
-  if (context.deviceAccountId !== accountId) {
-    notFound();
-  }
-
-  const data = await getConversationDetails(conversationId);
-
+const data = await getConversationDetailsForUser(
+  auth.session.userId,
+  conversationId,
+);
   if (!data || !data.otherUser) {
     notFound();
   }
@@ -40,7 +57,7 @@ export default async function ConversationPage({ params }: PageProps) {
   return (
     <ChatWindow
       conversationId={data.id}
-      currentUserId={context.user.id}
+      currentUserId={auth.session.userId}
       recipient={recipient}
       messages={data.messages}
       locale={locale}

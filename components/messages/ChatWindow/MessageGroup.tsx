@@ -1,3 +1,4 @@
+//components\messages\ChatWindow\MessageGroup.tsx
 "use client";
 
 import MessageBubble from "../MessageBubble";
@@ -5,6 +6,7 @@ import type { ReplyTarget } from "../MessageInput";
 import type { MessageItem } from "./useChatRealtime";
 
 interface MessageGroupProps {
+  accountId: string;
   dateLabel: string;
   items: MessageItem[];
   currentUserId: string;
@@ -19,6 +21,7 @@ interface MessageGroupProps {
 }
 
 export default function MessageGroup({
+  accountId,
   dateLabel,
   items,
   currentUserId,
@@ -41,6 +44,7 @@ export default function MessageGroup({
 
       {items.map((message) => (
         <MessageBubble
+          accountId={accountId}
           key={message.id}
           message={message}
           currentUserId={currentUserId}

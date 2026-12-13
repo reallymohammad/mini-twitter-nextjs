@@ -1,4 +1,4 @@
-
+//app\[locale]\(main)\a\[accountId]\messages\page.tsx
 "use client";
 
 import { useTranslations } from "next-intl";

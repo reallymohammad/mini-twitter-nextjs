@@ -133,8 +133,7 @@ export default function ConversationList({
     setDeleteError(null);
 
     try {
-      await deleteConversation(id);
-
+await deleteConversation(accountId, id);
       setHiddenIds((previous) => {
         const next = new Set(previous);
         next.add(id);

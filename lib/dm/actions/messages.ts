@@ -1,3 +1,4 @@
+//lib\dm\actions\messages.ts
 "use server";
 
 import { prisma } from "@/lib/prisma";
@@ -5,18 +6,19 @@ import type { MessageCursor } from "@/lib/dm/types";
 import { revalidatePath } from "next/cache";
 
 import {
-  requireCurrentUserId,
+  requireAccountUserId,
   assertNoBlock,
   BlockedConversationError,
 } from "./helpers";
 
 export async function sendDirectMessage(input: {
+  accountId: string;
   conversationId: string;
   content?: string | null;
   mediaUrls?: string[];
   replyToId?: string | null;
 }) {
-  const senderId = await requireCurrentUserId();
+const senderId = await requireAccountUserId(input.accountId);
 
   if (!input?.conversationId || typeof input.conversationId !== "string") {
     throw new Error("شناسهٔ گفتگو معتبر نیست.");
@@ -172,14 +174,15 @@ export async function sendDirectMessage(input: {
 }
 
 export async function getMessagesSince(
+  accountId: string,
   conversationId: string,
   cursor: MessageCursor | null = null,
 ) {
-  const userId = await requireCurrentUserId();
-
   if (typeof conversationId !== "string" || !conversationId) {
     throw new Error("شناسهٔ گفتگو معتبر نیست.");
   }
+
+  const userId = await requireAccountUserId(accountId);
 
   const membership = await prisma.userConversation.findUnique({
     where: {
@@ -282,10 +285,13 @@ export async function getMessagesSince(
   };
 }
 
-export async function deleteDirectMessage(messageId: string) {
-  const userId = await requireCurrentUserId();
+export async function deleteDirectMessage(
+  accountId: string,
+  messageId: string,
+) {
+  const userId = await requireAccountUserId(accountId);
 
-  if (typeof messageId !== "string" || !messageId) {
+  if (typeof messageId !== "string" || !messageId.trim()) {
     throw new Error("شناسهٔ پیام نامعتبر است.");
   }
 
@@ -296,6 +302,7 @@ export async function deleteDirectMessage(messageId: string) {
         id: true,
         senderId: true,
         deletedAt: true,
+        createdAt: true,
         conversationId: true,
       },
     });
@@ -305,7 +312,33 @@ export async function deleteDirectMessage(messageId: string) {
     }
 
     if (message.senderId !== userId) {
-      throw new Error("شما فقط مجاز به حذف پیام‌های ارسالی خودتان هستید.");
+      throw new Error(
+        "شما فقط مجاز به حذف پیام‌های ارسالی خودتان هستید.",
+      );
+    }
+
+    const membership = await tx.userConversation.findUnique({
+      where: {
+        userId_conversationId: {
+          userId,
+          conversationId: message.conversationId,
+        },
+      },
+      select: {
+        isDeleted: true,
+        deletedAt: true,
+      },
+    });
+
+    if (!membership || membership.isDeleted) {
+      throw new Error("این گفتگو در دسترس نیست.");
+    }
+
+    if (
+      membership.deletedAt &&
+      message.createdAt <= membership.deletedAt
+    ) {
+      throw new Error("این پیام در دسترس نیست.");
     }
 
     const updatedMessage = await tx.message.update({
@@ -338,12 +371,15 @@ export async function deleteDirectMessage(messageId: string) {
   });
 }
 
-export async function deleteMessageForMe(messageId: string) {
+export async function deleteMessageForMe(
+  accountId: string,
+  messageId: string,
+) {
   if (typeof messageId !== "string" || !messageId.trim()) {
     throw new Error("شناسهٔ پیام نامعتبر است.");
   }
 
-  const userId = await requireCurrentUserId();
+  const userId = await requireAccountUserId(accountId);
 
   const message = await prisma.message.findUnique({
     where: { id: messageId },
@@ -361,16 +397,25 @@ export async function deleteMessageForMe(messageId: string) {
 
   const membership = await prisma.userConversation.findUnique({
     where: {
-      userId_conversationId: { userId, conversationId: message.conversationId },
+      userId_conversationId: {
+        userId,
+        conversationId: message.conversationId,
+      },
     },
-    select: { isDeleted: true, deletedAt: true },
+    select: {
+      isDeleted: true,
+      deletedAt: true,
+    },
   });
 
   if (!membership || membership.isDeleted) {
     throw new Error("این گفتگو در دسترس نیست.");
   }
 
-  if (membership.deletedAt && message.createdAt <= membership.deletedAt) {
+  if (
+    membership.deletedAt &&
+    message.createdAt <= membership.deletedAt
+  ) {
     throw new Error("این پیام در دسترس نیست.");
   }
 
@@ -382,19 +427,19 @@ export async function deleteMessageForMe(messageId: string) {
     update: {},
   });
 
-  revalidatePath("/[locale]/messages", "layout");
+revalidatePath("/[locale]/a/[accountId]/messages", "layout");
+
   return { success: true, messageId };
 }
 
 export async function deleteSelectedMessages(
+  accountId: string,
   messageIds: string[],
   scope: "me" | "everyone",
 ): Promise<{
   deletedIds: string[];
   failedIds: string[];
 }> {
-  await requireCurrentUserId();
-
   if (scope !== "me" && scope !== "everyone") {
     throw new Error("نوع حذف نامعتبر است.");
   }
@@ -415,9 +460,9 @@ export async function deleteSelectedMessages(
   for (const messageId of uniqueIds) {
     try {
       if (scope === "everyone") {
-        await deleteDirectMessage(messageId);
+        await deleteDirectMessage(accountId, messageId);
       } else {
-        await deleteMessageForMe(messageId);
+        await deleteMessageForMe(accountId, messageId);
       }
 
       deletedIds.push(messageId);

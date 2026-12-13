@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import {
   assertNoBlock,
-  requireCurrentUserId,
+  requireAccountUserId,
 } from "./helpers";
 
 const ALLOWED_REACTION_EMOJIS = new Set([
@@ -16,10 +16,11 @@ const ALLOWED_REACTION_EMOJIS = new Set([
 ]);
 
 export async function toggleMessageReaction(
+  accountId: string,
   messageId: string,
   emoji: string,
 ) {
-  const userId = await requireCurrentUserId();
+  const userId = await requireAccountUserId(accountId);
 
   if (typeof messageId !== "string" || !messageId.trim()) {
     throw new Error("شناسهٔ پیام نامعتبر است.");

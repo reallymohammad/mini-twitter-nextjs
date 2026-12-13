@@ -337,6 +337,7 @@ function ChatWindowContent({
 
         try {
           const result = await deleteSelectedMessages(
+            accountId,
             batch,
             scope
           );
@@ -473,6 +474,7 @@ function ChatWindowContent({
       )}
 
       <MessageList
+        accountId={accountId}
         messages={visibleMessages}
         currentUserId={currentUserId}
         isRecipientTyping={isRecipientTyping}
@@ -525,6 +527,7 @@ function ChatWindowContent({
         ) : (
           <MessageInput
             conversationId={conversationId}
+            accountId={accountId}
             draft={draft}
             onDraftChange={setDraft}
             onTypingChange={handleTypingChange}

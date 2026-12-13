@@ -21,6 +21,7 @@ export interface ReplyTarget {
 
 interface MessageInputProps {
   conversationId: string;
+  accountId: string;
   draft: string;
   onDraftChange: (value: string) => void;
   onTypingChange?: (isTyping: boolean) => void;
@@ -32,6 +33,7 @@ interface MessageInputProps {
 
 export default function MessageInput({
   conversationId,
+  accountId,
   draft,
   onDraftChange,
   onTypingChange,
@@ -113,6 +115,7 @@ export default function MessageInput({
       try {
         const result = await sendDirectMessage({
           conversationId,
+          accountId,
           content: currentText,
           replyToId: replyTargetId,
         });

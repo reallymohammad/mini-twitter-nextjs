@@ -197,7 +197,7 @@ export function useChatRealtime({
 
     setBlockStatus("checking");
 
-    void getConversationBlockStatus(conversationId)
+    void getConversationBlockStatus(accountId, conversationId)
       .then(({ blocked }) => {
         if (
           !cancelled &&
@@ -225,7 +225,7 @@ export function useChatRealtime({
     return () => {
       cancelled = true;
     };
-  }, [conversationId, blockCheckVersion]);
+  }, [accountId, conversationId, blockCheckVersion]);
 
   const removeDeletedMessage = useCallback(
     (messageId: string) => {
@@ -278,6 +278,7 @@ export function useChatRealtime({
   const handleToggleReaction = useCallback(
     async (messageId: string, emoji: string) => {
       const result = await toggleMessageReaction(
+        accountId,
         messageId,
         emoji
       );
@@ -286,7 +287,7 @@ export function useChatRealtime({
 
       return result;
     },
-    [applyReactionUpdate]
+   [accountId, applyReactionUpdate]
   );
 
   const appendOrUpdateMessage = useCallback(
@@ -587,8 +588,7 @@ export function useChatRealtime({
   const handleMarkAsRead = useCallback(
     async () => {
       try {
-        const result = await markConversationAsRead(conversationId);
-
+const result = await markConversationAsRead(accountId, conversationId);
         // اگر کاربر رسید را خاموش کرده باشد (result === null)، نوتیس ارسال نمی‌شود
         if (!result || !result.lastReadAt) {
           return;
@@ -621,7 +621,7 @@ export function useChatRealtime({
         );
       }
     },
-    [conversationId, currentUserId]
+[accountId, conversationId, currentUserId]
   );
 
 
@@ -666,6 +666,7 @@ export function useChatRealtime({
 
           while (hasMore && !disposed) {
             const page = await getMessagesSince(
+               accountId,
               conversationId,
               recoveryCursorRef.current
             );
@@ -1108,14 +1109,15 @@ export function useChatRealtime({
       void supabase.removeChannel(channel);
     };
   }, [
-    conversationId,
-    currentUserId,
-    recipientId,
-    appendOrUpdateMessage,
-    removeDeletedMessage,
-    flushPendingBroadcasts,
-    handleMarkAsRead,
-    applyReactionUpdate,
+     accountId,
+  conversationId,
+  currentUserId,
+  recipientId,
+  appendOrUpdateMessage,
+  removeDeletedMessage,
+  flushPendingBroadcasts,
+  handleMarkAsRead,
+  applyReactionUpdate,
   ]);
 
   const handleDeleteConversation =
@@ -1123,9 +1125,7 @@ export function useChatRealtime({
       startDeleteConversationTransition(
         async () => {
           try {
-            await deleteConversation(
-              conversationId
-            );
+            await deleteConversation(accountId, conversationId);
 
             router.push(`/${locale}/a/${accountId}/messages`);
             router.refresh();

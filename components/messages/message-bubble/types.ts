@@ -28,6 +28,7 @@ export interface DirectMessage {
 }
 
 export interface MessageBubbleProps {
+  accountId: string;
   message: DirectMessage;
   currentUserId: string;
   isMine: boolean;

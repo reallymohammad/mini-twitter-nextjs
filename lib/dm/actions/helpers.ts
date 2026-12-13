@@ -1,5 +1,4 @@
 // ib/dm/actions/dm/helpers.ts
-import { getCurrentUser } from "@/lib/session";
 import type { Prisma } from "@prisma/client";
 
 export class BlockedConversationError extends Error {
@@ -9,13 +8,6 @@ export class BlockedConversationError extends Error {
   }
 }
 
-export async function requireCurrentUserId(): Promise<string> {
-  const user = await getCurrentUser();
-  if (!user || user.deletedAt) {
-    throw new Error("برای انجام این کار باید وارد حساب کاربری شوید.");
-  }
-  return user.id;
-}
 
 export function makeParticipantsKey(userAId: string, userBId: string): string {
   return [userAId, userBId].sort().join(":");
@@ -66,4 +58,36 @@ export async function canStartConversation(
   if (permission === "MUTUALS") return Boolean(senderFollowsRecipient && recipientFollowsSender);
 
   return false;
+}
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
+
+export async function requireAccountUserId(
+  accountId: string,
+): Promise<string> {
+  if (!accountId || typeof accountId !== "string") {
+    throw new Error("INVALID_ACCOUNT_ID");
+  }
+
+  const auth = await readAccountSession(accountId);
+
+  switch (auth.status) {
+    case "AUTHENTICATED":
+      return auth.session.userId;
+
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      throw new Error("AUTH_REQUIRED");
+
+    case "ACCOUNT_MISMATCH":
+      throw new Error("ACCOUNT_MISMATCH");
+
+    case "ROTATION_IN_PROGRESS":
+      throw new Error("SESSION_ROTATION_IN_PROGRESS");
+
+    case "INSTALLATION_CONFLICT":
+      throw new Error("INSTALLATION_CONFLICT");
+
+    case "TEMPORARY_ERROR":
+      throw new Error("SESSION_TEMPORARILY_UNAVAILABLE");
+  }
 }
