@@ -8,7 +8,8 @@ import PostCard from "@/components/post/PostCard";
 import Composer from "@/components/post/Composer";
 import DeletedPostPlaceholder from "@/components/post/DeletedPostPlaceholder";
 import BackButton from "@/components/post/BackButton";
-
+import { redirect } from "next/navigation";
+import { getCurrentAccountContext } from "@/lib/session";
 interface PageProps {
   params: Promise<{
     postId: string;
@@ -21,6 +22,14 @@ const MAX_VISIBLE_ANCESTORS = 4;
 export default async function PostDetailPage({ params }: PageProps) {
   const { postId, locale } = await params;
   setRequestLocale(locale);
+
+  const currentAccountContext = await getCurrentAccountContext();
+
+  if (currentAccountContext) {
+    redirect(
+      `/${locale}/a/${currentAccountContext.deviceAccountId}/status/${encodeURIComponent(postId)}`,
+    );
+  }
 
   const currentUser = await getCurrentUser();
 

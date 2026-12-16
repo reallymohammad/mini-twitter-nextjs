@@ -18,6 +18,7 @@ import type { PostWithRelations } from "@/lib/types/post";
 import Composer from "./Composer";
 import DeletedPostPlaceholder from "./DeletedPostPlaceholder";
 import { usePostUnavailableNotice } from "./usePostUnavailableNotice";
+import { useAuthPrompt } from "@/components/auth/AuthPromptProvider";
 
 interface PostActionsProps {
   post: PostWithRelations;
@@ -38,7 +39,11 @@ export default function PostActions({
   onPostChanged,
 }: PostActionsProps) {
   const router = useRouter();
-  const params = useParams<{ locale?: string }>();
+const params = useParams<{
+  locale?: string;
+  accountId?: string;
+}>();
+  const { openAuthPrompt } = useAuthPrompt();
 
   const { showPostUnavailable, postUnavailableNotice } =
     usePostUnavailableNotice();
@@ -47,7 +52,19 @@ export default function PostActions({
     params?.locale && ["fa", "ar", "en"].includes(params.locale)
       ? `/${params.locale}`
       : "";
+  
+    const openPostList = (type: "likes" | "reposts" | "quotes") => {
+    if (!currentUserId) {
+      openAuthPrompt();
+      return;
+    }
 
+    const basePath = params.accountId
+      ? `${locale}/a/${params.accountId}/status/${post.id}`
+      : `${locale}/status/${post.id}`;
+
+    router.push(`${basePath}/${type}`);
+  };    
   // Missing privacy information is treated as unavailable for reposting.
   const canRepostOrQuote = post.author.isPrivate === false;
 
@@ -59,14 +76,14 @@ export default function PostActions({
     post.isLiked ??
     Boolean(
       currentUserId &&
-        post.likes?.some((like) => like.userId === currentUserId)
+        post.likes?.some((like) => like.userId === currentUserId),
     );
 
   const serverIsReposted =
     post.isReposted ??
     Boolean(
       currentUserId &&
-        post.reposts?.some((repost) => repost.userId === currentUserId)
+        post.reposts?.some((repost) => repost.userId === currentUserId),
     );
 
   const serverIsBookmarked =
@@ -74,8 +91,8 @@ export default function PostActions({
     Boolean(
       currentUserId &&
         post.bookmarks?.some(
-          (bookmark) => bookmark.userId === currentUserId
-        )
+          (bookmark) => bookmark.userId === currentUserId,
+        ),
     );
 
   const [likes, setLikes] = useState(serverLikes);
@@ -136,12 +153,16 @@ export default function PostActions({
 
   useEffect(() => {
     const handler = (event: globalThis.MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Node)
+      ) {
         setShowRepostMenu(false);
       }
     };
 
     document.addEventListener("mousedown", handler);
+
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
@@ -149,7 +170,12 @@ export default function PostActions({
     event.preventDefault();
     event.stopPropagation();
 
-    if (!currentUserId || likingRef.current) return;
+    if (!currentUserId) {
+      openAuthPrompt();
+      return;
+    }
+
+    if (likingRef.current) return;
 
     likingRef.current = true;
     setIsLiking(true);
@@ -251,11 +277,18 @@ export default function PostActions({
     if (succeeded) notifyPostChanged();
   };
 
-  const handleBookmark = async (event: MouseEvent<HTMLButtonElement>) => {
+  const handleBookmark = async (
+    event: MouseEvent<HTMLButtonElement>,
+  ) => {
     event.preventDefault();
     event.stopPropagation();
 
-    if (!currentUserId || bookmarkingRef.current) return;
+    if (!currentUserId) {
+      openAuthPrompt();
+      return;
+    }
+
+    if (bookmarkingRef.current) return;
 
     bookmarkingRef.current = true;
     setIsBookmarking(true);
@@ -299,10 +332,11 @@ export default function PostActions({
     avatarUrl: null,
   };
 
-  const totalReposts = reposts + quotes;
   const replyCount = post._count?.replies ?? post.replyCount ?? 0;
   const isDeleted = "deletedAt" in post && Boolean(post.deletedAt);
-  const repostDisabled = !currentUserId || isReposting || !canRepostOrQuote;
+
+  const repostDisabled = isReposting || !canRepostOrQuote;
+
   const repostLabel = !canRepostOrQuote
     ? "Repost and quote unavailable for this post"
     : !currentUserId
@@ -329,6 +363,12 @@ export default function PostActions({
           type="button"
           onClick={(event) => {
             event.stopPropagation();
+
+            if (!currentUserId) {
+              openAuthPrompt();
+              return;
+            }
+
             if (window.location.pathname.includes("/status/")) {
               setShowReplyModal(true);
             } else {
@@ -341,6 +381,7 @@ export default function PostActions({
           <div className="rounded-full p-2 transition-colors group-hover:bg-blue-500/10">
             <MessageCircle className="size-4" />
           </div>
+
           {replyCount > 0 && (
             <span className="text-xs tabular-nums">{replyCount}</span>
           )}
@@ -353,7 +394,11 @@ export default function PostActions({
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              if (repostDisabled) return;
+
+              if (!canRepostOrQuote) return;
+
+             
+
               setShowRepostMenu((value) => !value);
             }}
             disabled={repostDisabled}
@@ -366,29 +411,65 @@ export default function PostActions({
                 ? "cursor-not-allowed opacity-50"
                 : isReposted
                   ? "text-green-500"
-                  : "hover:text-green-500"
+                  : "hover:text-green-500",
             )}
           >
             <div
               className={cn(
                 "rounded-full p-2 transition-colors",
                 !repostDisabled &&
-                  (isReposted ? "bg-green-500/10" : "group-hover:bg-green-500/10")
+                  (isReposted
+                    ? "bg-green-500/10"
+                    : "group-hover:bg-green-500/10"),
               )}
             >
               <Repeat2 className="size-4" />
             </div>
-            {totalReposts > 0 && (
-              <span className="text-xs tabular-nums">{totalReposts}</span>
-            )}
-          </button>
 
-          {showRepostMenu && canRepostOrQuote && currentUserId && (
+            
+          </button>
+{reposts > 0 && (
+  <button
+    type="button"
+    onClick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openPostList("reposts");
+    }}
+    className="text-xs tabular-nums transition-colors hover:text-green-500"
+    aria-label={`View ${reposts} reposts`}
+  >
+    {reposts}
+  </button>
+)}
+
+{quotes > 0 && (
+  <button
+    type="button"
+    onClick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openPostList("quotes");
+    }}
+    className="text-xs tabular-nums transition-colors hover:text-green-500"
+    aria-label={`View ${quotes} quotes`}
+  >
+    {quotes}
+  </button>
+)}
+          {showRepostMenu && canRepostOrQuote && (
             <div className="absolute bottom-full left-0 z-50 mb-1 min-w-[170px] overflow-hidden rounded-xl border border-border bg-popover shadow-xl animate-in fade-in zoom-in-95 duration-100">
               <button
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
+                  setShowRepostMenu(false);
+
+                  if (!currentUserId) {
+                    openAuthPrompt();
+                    return;
+                  }
+
                   void handleRepost();
                 }}
                 className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-accent"
@@ -397,19 +478,21 @@ export default function PostActions({
                   <Repeat2 className="size-4" />
                   <span>{isReposted ? "Undo Repost" : "Repost"}</span>
                 </div>
-                {reposts > 0 && (
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {reposts}
-                  </span>
-                )}
+
+               
               </button>
 
               <button
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
-                  if (!canRepostOrQuote) return;
                   setShowRepostMenu(false);
+
+                  if (!currentUserId) {
+                    openAuthPrompt();
+                    return;
+                  }
+
                   setShowQuoteModal(true);
                 }}
                 className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-accent"
@@ -418,11 +501,8 @@ export default function PostActions({
                   <Quote className="size-4" />
                   <span>Quote</span>
                 </div>
-                {quotes > 0 && (
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {quotes}
-                  </span>
-                )}
+
+                
               </button>
             </div>
           )}
@@ -432,36 +512,64 @@ export default function PostActions({
         <button
           type="button"
           onClick={handleLike}
-          disabled={!currentUserId || isLiking}
+          disabled={isLiking}
           title={!currentUserId ? "Sign in to like" : undefined}
           aria-label={isLiked ? "Unlike" : "Like"}
           aria-pressed={isLiked}
           className={cn(
             "group flex items-center gap-1.5 transition-colors",
-            isLiked ? "text-rose-500" : "hover:text-rose-500"
+            isLiked ? "text-rose-500" : "hover:text-rose-500",
           )}
         >
-          <div className={cn("rounded-full p-2 transition-colors", isLiked ? "bg-rose-500/10" : "group-hover:bg-rose-500/10")}>
+          <div
+            className={cn(
+              "rounded-full p-2 transition-colors",
+              isLiked ? "bg-rose-500/10" : "group-hover:bg-rose-500/10",
+            )}
+          >
             <Heart className={cn("size-4", isLiked && "fill-current")} />
           </div>
-          {likes > 0 && <span className="text-xs tabular-nums">{likes}</span>}
-        </button>
 
+          
+        </button>
+{likes > 0 && (
+  <button
+    type="button"
+    onClick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openPostList("likes");
+    }}
+    className="text-xs tabular-nums transition-colors hover:text-rose-500"
+    aria-label={`View ${likes} likes`}
+  >
+    {likes}
+  </button>
+)}
         {/* Bookmark */}
         <button
           type="button"
           onClick={handleBookmark}
-          disabled={!currentUserId || isBookmarking}
+          disabled={isBookmarking}
           title={!currentUserId ? "Sign in to bookmark" : undefined}
           aria-label={isBookmarked ? "Remove bookmark" : "Bookmark"}
           aria-pressed={isBookmarked}
           className={cn(
             "group flex items-center gap-1.5 transition-colors",
-            isBookmarked ? "text-amber-500" : "hover:text-amber-500"
+            isBookmarked ? "text-amber-500" : "hover:text-amber-500",
           )}
         >
-          <div className={cn("rounded-full p-2 transition-colors", isBookmarked ? "bg-amber-500/10" : "group-hover:bg-amber-500/10")}>
-            <Bookmark className={cn("size-4", isBookmarked && "fill-current")} />
+          <div
+            className={cn(
+              "rounded-full p-2 transition-colors",
+              isBookmarked
+                ? "bg-amber-500/10"
+                : "group-hover:bg-amber-500/10",
+            )}
+          >
+            <Bookmark
+              className={cn("size-4", isBookmarked && "fill-current")}
+            />
           </div>
         </button>
 
@@ -495,6 +603,7 @@ export default function PostActions({
               <span className="text-sm font-semibold text-foreground">
                 Reply to @{post.author.username}
               </span>
+
               <button
                 type="button"
                 onClick={() => setShowReplyModal(false)}
@@ -504,6 +613,7 @@ export default function PostActions({
                 <X size={18} />
               </button>
             </div>
+
             <div className="flex-1 overflow-y-auto overscroll-contain p-2">
               <Composer
                 currentUser={activeUser}
@@ -534,7 +644,10 @@ export default function PostActions({
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex shrink-0 items-center justify-between border-b border-border/80 px-4 py-2.5">
-              <span className="text-sm font-semibold text-foreground">Quote Post</span>
+              <span className="text-sm font-semibold text-foreground">
+                Quote Post
+              </span>
+
               <button
                 type="button"
                 onClick={() => setShowQuoteModal(false)}
@@ -544,6 +657,7 @@ export default function PostActions({
                 <X size={18} />
               </button>
             </div>
+
             <div className="flex-1 overflow-y-auto overscroll-contain">
               <Composer
                 currentUser={activeUser}

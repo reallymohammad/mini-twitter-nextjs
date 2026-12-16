@@ -3,7 +3,9 @@ import { setRequestLocale } from "next-intl/server";
 import { Prisma, FollowStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { notFound, redirect } from "next/navigation";
+import { getCurrentUserById } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 import PostCard from "@/components/post/PostCard";
 import Composer from "@/components/post/Composer";
 import DeletedPostPlaceholder from "@/components/post/DeletedPostPlaceholder";
@@ -13,20 +15,56 @@ interface PageProps {
   params: Promise<{
     postId: string;
     locale: string;
+    accountId: string;
   }>;
 }
 
 const MAX_VISIBLE_ANCESTORS = 4;
 
 export default async function PostDetailPage({ params }: PageProps) {
-  const { postId, locale } = await params;
+  const { postId, locale, accountId } = await params;
   setRequestLocale(locale);
 
-  const currentUser = await getCurrentUser();
+  const auth = await readAccountSession(accountId);
 
-  const fallbackHref = currentUser
-    ? `/${locale}/${currentUser.username}`
-    : `/${locale}`;
+  switch (auth.status) {
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      redirect(`/${locale}/login`);
+
+    case "ACCOUNT_MISMATCH":
+      notFound();
+
+    case "INSTALLATION_CONFLICT":
+      return (
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <p className="text-center text-sm text-muted-foreground">
+            An installation conflict was detected. Please try again later.
+          </p>
+        </div>
+      );
+
+    case "ROTATION_IN_PROGRESS":
+    case "TEMPORARY_ERROR":
+      return (
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <p className="text-center text-sm text-muted-foreground">
+            Your session is temporarily unavailable. Please try again shortly.
+          </p>
+        </div>
+      );
+
+    case "AUTHENTICATED":
+      break;
+  }
+
+  const currentUser = await getCurrentUserById(auth.session.userId);
+
+  if (!currentUser) {
+    notFound();
+  }
+
+  const fallbackHref = `/${locale}/a/${accountId}/profile/${currentUser.username}`;
 
   const userFilter = currentUser
     ? ({
@@ -260,7 +298,7 @@ export default async function PostDetailPage({ params }: PageProps) {
 
       {earlierAncestorId && (
         <Link
-          href={`/${locale}/status/${earlierAncestorId}`}
+href={`/${locale}/a/${accountId}/status/${earlierAncestorId}`}
           className="border-b border-border px-4 py-3 text-sm text-indigo-500 hover:bg-accent/40 hover:underline"
         >
           View earlier posts
@@ -311,7 +349,7 @@ export default async function PostDetailPage({ params }: PageProps) {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-4 py-3 text-sm text-muted-foreground">
               {repostsCount > 0 && (
                 <Link
-                  href={`/${locale}/status/${post.id}/reposts`}
+href={`/${locale}/a/${accountId}/status/${post.id}/reposts`}
                   className="hover:underline"
                 >
                   <span className="font-bold tabular-nums text-foreground">
@@ -323,7 +361,7 @@ export default async function PostDetailPage({ params }: PageProps) {
 
               {quotesCount > 0 && (
                 <Link
-                  href={`/${locale}/status/${post.id}/quotes`}
+href={`/${locale}/a/${accountId}/status/${post.id}/quotes`}
                   className="hover:underline"
                 >
                   <span className="font-bold tabular-nums text-foreground">
@@ -335,7 +373,7 @@ export default async function PostDetailPage({ params }: PageProps) {
 
               {likesCount > 0 && (
                 <Link
-                  href={`/${locale}/status/${post.id}/likes`}
+href={`/${locale}/a/${accountId}/status/${post.id}/likes`}
                   className="hover:underline"
                 >
                   <span className="font-bold tabular-nums text-foreground">
