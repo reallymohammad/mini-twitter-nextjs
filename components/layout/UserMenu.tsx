@@ -6,7 +6,13 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import LogoutConfirmDialog from "./LogoutConfirmDialog";
-import { User, Bookmark, Settings, X } from "lucide-react";
+import {
+  User,
+  Bookmark,
+  Settings,
+  X,
+  ChevronDown,
+} from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +30,8 @@ type InitialUser = {
   username: string;
   avatarUrl?: string | null;
   fullName: string;
+  followersCount: number;
+  followingCount: number;
 };
 
 interface UserMenuProps {
@@ -97,20 +105,27 @@ export default function UserMenu({
 }: UserMenuProps) {
   const [sessions, setSessions] = useState<SessionUser[]>([]);
   const [open, setOpen] = useState(false);
+  const [drawerEntered, setDrawerEntered] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [signoutLoading, setSignoutLoading] = useState(false);
   const [signoutError, setSignoutError] = useState<string | null>(null);
-  const [switchingSessionId, setSwitchingSessionId] = useState<string | null>(null);
+  const [switchingSessionId, setSwitchingSessionId] = useState<string | null>(
+    null,
+  );
+  const [accountsExpanded, setAccountsExpanded] = useState(false);
 
   const sessionsRequestRef = useRef<AbortController | null>(null);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [triggerUser, setTriggerUser] = useState({
     username: initialUser.username,
     fullName: initialUser.fullName,
     avatarUrl: initialUser.avatarUrl ?? null,
+    followersCount: initialUser.followersCount,
+    followingCount: initialUser.followingCount,
   });
 
   const [coords, setCoords] = useState<{
@@ -130,7 +145,24 @@ export default function UserMenu({
     (session) => session.id !== activeSessionId,
   );
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+
+    if (variant !== "mobile") {
+      setOpen(false);
+      return;
+    }
+
+    setDrawerEntered(false);
+
+    closeTimeoutRef.current = setTimeout(() => {
+      setOpen(false);
+      closeTimeoutRef.current = null;
+    }, 220);
+  }, [variant]);
 
   useEffect(() => {
     setMounted(true);
@@ -139,6 +171,10 @@ export default function UserMenu({
   useEffect(() => {
     return () => {
       sessionsRequestRef.current?.abort();
+
+      if (closeTimeoutRef.current) {
+        clearTimeout(closeTimeoutRef.current);
+      }
     };
   }, []);
 
@@ -147,11 +183,15 @@ export default function UserMenu({
       username: initialUser.username,
       fullName: initialUser.fullName,
       avatarUrl: initialUser.avatarUrl ?? null,
+      followersCount: initialUser.followersCount,
+      followingCount: initialUser.followingCount,
     });
   }, [
     initialUser.username,
     initialUser.fullName,
     initialUser.avatarUrl,
+    initialUser.followersCount,
+    initialUser.followingCount,
   ]);
 
   // Desktop dropdown positioning
@@ -235,16 +275,14 @@ export default function UserMenu({
 
       if (controller.signal.aborted) return;
 
-      const receivedSessions: SessionUser[] =
-        Array.isArray(data.sessions) ? data.sessions : [];
+      const receivedSessions: SessionUser[] = Array.isArray(data.sessions)
+        ? data.sessions
+        : [];
 
       // هر Slot فقط یک اکانت داشته باشد.
       const uniqueSessions = Array.from(
         new Map(
-          receivedSessions.map((session) => [
-            session.slot,
-            session,
-          ]),
+          receivedSessions.map((session) => [session.slot, session]),
         ).values(),
       );
 
@@ -265,11 +303,26 @@ export default function UserMenu({
     if (switchingSessionId || signoutLoading) return;
 
     const next = !open;
-    setOpen(next);
 
     if (next) {
+      if (closeTimeoutRef.current) {
+        clearTimeout(closeTimeoutRef.current);
+        closeTimeoutRef.current = null;
+      }
+
+      setOpen(true);
+
+      if (variant === "mobile") {
+        setDrawerEntered(false);
+
+        requestAnimationFrame(() => {
+          setDrawerEntered(true);
+        });
+      }
+
       void fetchSessions();
     } else {
+      close();
       sessionsRequestRef.current?.abort();
       setLoading(false);
     }
@@ -472,7 +525,10 @@ export default function UserMenu({
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={close}
-                className="fixed inset-0 bg-black/50"
+                className={cn(
+                  "fixed inset-0 bg-black/50 transition-opacity duration-200 ease-out",
+                  drawerEntered ? "opacity-100" : "opacity-0",
+                )}
                 style={{ zIndex: 9998 }}
               />
             )}
@@ -504,7 +560,11 @@ export default function UserMenu({
               className={cn(
                 "isolate bg-background text-foreground shadow-2xl",
                 variant === "mobile"
-                  ? "overflow-x-hidden rounded-e-2xl border-e border-border"
+                  ? cn(
+                      "overflow-x-hidden rounded-e-2xl border-e border-border",
+                      "transform transition-transform duration-200 ease-out",
+                      drawerEntered ? "translate-x-0" : "-translate-x-full",
+                    )
                   : "origin-bottom-left overflow-hidden rounded-2xl border border-border",
               )}
             >
@@ -527,20 +587,63 @@ export default function UserMenu({
               )}
 
               {/* Active user */}
-              <div className="flex items-center gap-3 bg-background px-4 py-3">
-                <UserAvatar avatarUrl={triggerUser.avatarUrl} />
+              <div className="bg-background px-4 py-4">
+                <div className="flex items-center gap-3">
+                  <UserAvatar avatarUrl={triggerUser.avatarUrl} />
 
-                <div className="min-w-0 flex-1 text-start">
-                  <p className="truncate text-sm font-bold leading-tight">
-                    {triggerUser.fullName}
-                  </p>
+                  <div className="min-w-0 flex-1 text-start">
+                    <p className="truncate text-sm font-bold leading-tight">
+                      {triggerUser.fullName}
+                    </p>
 
-                  <p className="truncate text-xs text-muted-foreground">
-                    @{triggerUser.username}
-                  </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      @{triggerUser.username}
+                    </p>
+                  </div>
+
+                  {variant === "mobile" ? (
+                    <button
+                      type="button"
+                      aria-label="Toggle accounts"
+                      aria-expanded={accountsExpanded}
+                      onClick={() =>
+                        setAccountsExpanded((previous) => !previous)
+                      }
+                      className="rounded-full p-2 transition-colors hover:bg-muted"
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "size-5 transition-transform duration-200",
+                          accountsExpanded && "rotate-180",
+                        )}
+                      />
+                    </button>
+                  ) : (
+                    <CheckIcon />
+                  )}
                 </div>
 
-                <CheckIcon />
+                {variant === "mobile" && (
+                  <div className="mt-4 flex items-center gap-5 text-sm">
+                    <div>
+                      <span className="font-bold">
+                        {triggerUser.followingCount.toLocaleString(locale)}
+                      </span>
+                      <span className="ms-1 text-muted-foreground">
+                        Following
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="font-bold">
+                        {triggerUser.followersCount.toLocaleString(locale)}
+                      </span>
+                      <span className="ms-1 text-muted-foreground">
+                        Followers
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <hr className="border-border" />
@@ -599,66 +702,70 @@ export default function UserMenu({
               )}
 
               {/* Other accounts */}
-              {!loading && !error && otherUsers.length > 0 && (
-                <>
-                  {otherUsers.map((session) => (
-                    <button
-                      key={session.id}
-                      type="button"
-                      role="menuitem"
-                      disabled={switchingSessionId !== null || signoutLoading}
-                      aria-busy={switchingSessionId === session.id}
-                      onClick={() => void handleSwitch(session.id)}
-                      className="
-                        flex w-full items-center gap-3
-                        bg-background px-4 py-3
-                        text-start transition-colors
-                        hover:bg-muted
-                        disabled:cursor-wait disabled:opacity-60
-                      "
-                    >
-                      <UserAvatar avatarUrl={session.avatarUrl} />
+              {variant === "mobile" &&
+                accountsExpanded &&
+                !loading &&
+                !error &&
+                otherUsers.length > 0 && (
+                  <>
+                    {otherUsers.map((session) => (
+                      <button
+                        key={session.id}
+                        type="button"
+                        role="menuitem"
+                        disabled={switchingSessionId !== null || signoutLoading}
+                        aria-busy={switchingSessionId === session.id}
+                        onClick={() => void handleSwitch(session.id)}
+                        className="
+                          flex w-full items-center gap-3
+                          bg-background px-4 py-3
+                          text-start transition-colors
+                          hover:bg-muted
+                          disabled:cursor-wait disabled:opacity-60
+                        "
+                      >
+                        <UserAvatar avatarUrl={session.avatarUrl} />
 
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">
-                          {session.fullName}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">
+                            {session.fullName}
+                          </p>
 
-                        <p className="truncate text-xs text-muted-foreground">
-                          @{session.username}
-                        </p>
-                      </div>
+                          <p className="truncate text-xs text-muted-foreground">
+                            @{session.username}
+                          </p>
+                        </div>
 
-                      {switchingSessionId === session.id && (
-                        <svg
-                          className="size-5 shrink-0 animate-spin text-primary"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          aria-label="Switching account"
-                        >
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="9"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            className="opacity-25"
-                          />
+                        {switchingSessionId === session.id && (
+                          <svg
+                            className="size-5 shrink-0 animate-spin text-primary"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            aria-label="Switching account"
+                          >
+                            <circle
+                              cx="12"
+                              cy="12"
+                              r="9"
+                              stroke="currentColor"
+                              strokeWidth="3"
+                              className="opacity-25"
+                            />
 
-                          <path
-                            d="M21 12a9 9 0 0 0-9-9"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      )}
-                    </button>
-                  ))}
+                            <path
+                              d="M21 12a9 9 0 0 0-9-9"
+                              stroke="currentColor"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        )}
+                      </button>
+                    ))}
 
-                  <hr className="border-border" />
-                </>
-              )}
+                    <hr className="border-border" />
+                  </>
+                )}
 
               {/* Actions */}
               {!loading && (

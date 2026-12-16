@@ -39,6 +39,8 @@ export default function UserMenuWrapper({
         fullName:
           account.user.fullName ?? account.user.username,
         avatarUrl: account.user.avatarUrl,
+        followersCount: account.user.followersCount,
+followingCount: account.user.followingCount,
       }}
       activeSessionId={account.sessionId}
       deviceAccountId={account.deviceAccountId}
