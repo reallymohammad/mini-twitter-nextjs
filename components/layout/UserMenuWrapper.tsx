@@ -5,8 +5,13 @@ import { useEffect } from "react";
 import UserMenu from "./UserMenu";
 import { useCurrentUserContext } from "@/lib/hooks/useCurrentUser";
 
-export default function UserMenuWrapper() {
-  const { status, account, refresh } = useCurrentUserContext();
+interface UserMenuWrapperProps {
+  variant?: "desktop" | "mobile";
+}
+
+export default function UserMenuWrapper({
+  variant = "desktop",
+}: UserMenuWrapperProps) {  const { status, account, refresh } = useCurrentUserContext();
 
   useEffect(() => {
     function handleAccountSwitched() {
@@ -36,6 +41,9 @@ export default function UserMenuWrapper() {
         avatarUrl: account.user.avatarUrl,
       }}
       activeSessionId={account.sessionId}
+      deviceAccountId={account.deviceAccountId}
+        variant={variant}
+
     />
   );
 }

@@ -14,7 +14,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { useAuthPrompt } from "@/components/auth/AuthPromptProvider";
-
+import UserMenuWrapper from "@/components/layout/UserMenuWrapper";
 interface MobileBottomNavProps {
   locale: string;
   deviceAccountId: string | null;
@@ -201,7 +201,25 @@ export default function MobileBottomNav({
             "flex flex-1 flex-col items-center justify-center py-1 transition-colors text-muted-foreground hover:text-foreground",
             isActive && "text-primary font-semibold"
           );
+// منوی پروفایل مخصوص موبایل
+if (item.id === "profile" && isAuthenticated) {
+  return (
+    <div
+      key={item.id}
+      className={cn(
+        className,
+        "relative",
+        isActive && "text-primary font-semibold",
+      )}
+    >
+      <UserMenuWrapper variant="mobile" />
 
+      {isActive && (
+        <span className="absolute bottom-1 start-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-primary" />
+      )}
+    </div>
+  );
+}
           if (
             (item.requiresAuth && !isAuthenticated) ||
             !item.href

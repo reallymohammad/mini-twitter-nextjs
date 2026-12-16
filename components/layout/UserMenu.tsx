@@ -1,4 +1,3 @@
-// components\layout\UserMenu.tsx
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -7,6 +6,9 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import LogoutConfirmDialog from "./LogoutConfirmDialog";
+import { User, Bookmark, Settings, X } from "lucide-react";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
 
 type SessionUser = {
   id: string;
@@ -27,8 +29,9 @@ type InitialUser = {
 interface UserMenuProps {
   initialUser: InitialUser;
   activeSessionId: string | null;
+  deviceAccountId: string;
+  variant?: "desktop" | "mobile";
 }
-
 
 function CheckIcon() {
   return (
@@ -66,7 +69,11 @@ function AvatarSkeletonRow() {
   );
 }
 
-function UserAvatar({ avatarUrl }: { avatarUrl: string | null | undefined }) {
+function UserAvatar({
+  avatarUrl,
+}: {
+  avatarUrl: string | null | undefined;
+}) {
   if (avatarUrl) {
     return (
       <Image
@@ -78,31 +85,34 @@ function UserAvatar({ avatarUrl }: { avatarUrl: string | null | undefined }) {
       />
     );
   }
+
   return <div className="size-9 shrink-0 rounded-full bg-muted" />;
 }
-export default function UserMenu({ initialUser, activeSessionId }: UserMenuProps) {
+
+export default function UserMenu({
+  initialUser,
+  activeSessionId,
+  deviceAccountId,
+  variant = "desktop",
+}: UserMenuProps) {
   const [sessions, setSessions] = useState<SessionUser[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-const [signoutLoading, setSignoutLoading] = useState(false);
-const [signoutError, setSignoutError] = useState<string | null>(null);
-const [switchingSessionId, setSwitchingSessionId] = useState<string | null>(null);
-const sessionsRequestRef = useRef<AbortController | null>(null);
+  const [signoutLoading, setSignoutLoading] = useState(false);
+  const [signoutError, setSignoutError] = useState<string | null>(null);
+  const [switchingSessionId, setSwitchingSessionId] = useState<string | null>(null);
 
-  const [triggerUser, setTriggerUser] = useState<{
-    username: string;
-    fullName: string;
-    avatarUrl: string | null;
-  }>({
+  const sessionsRequestRef = useRef<AbortController | null>(null);
+
+  const [triggerUser, setTriggerUser] = useState({
     username: initialUser.username,
     fullName: initialUser.fullName,
     avatarUrl: initialUser.avatarUrl ?? null,
   });
 
-  // موقعیت واقعی دراپ‌داون روی صفحه (چون از طریق portal بیرون از سایدبار mount میشه)
   const [coords, setCoords] = useState<{
     bottom: number;
     left: number;
@@ -111,13 +121,14 @@ const sessionsRequestRef = useRef<AbortController | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations("userMenu");
 
   const otherUsers = sessions.filter(
-  (session) => session.id !== activeSessionId,
-);
+    (session) => session.id !== activeSessionId,
+  );
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -126,33 +137,33 @@ const sessionsRequestRef = useRef<AbortController | null>(null);
   }, []);
 
   useEffect(() => {
-  return () => {
-    sessionsRequestRef.current?.abort();
-  };
-}, []);
+    return () => {
+      sessionsRequestRef.current?.abort();
+    };
+  }, []);
 
- useEffect(() => {
-  setTriggerUser({
-    username: initialUser.username,
-    fullName: initialUser.fullName,
-    avatarUrl: initialUser.avatarUrl ?? null,
-  });
-}, [
-  initialUser.username,
-  initialUser.fullName,
-  initialUser.avatarUrl,
-]);
+  useEffect(() => {
+    setTriggerUser({
+      username: initialUser.username,
+      fullName: initialUser.fullName,
+      avatarUrl: initialUser.avatarUrl ?? null,
+    });
+  }, [
+    initialUser.username,
+    initialUser.fullName,
+    initialUser.avatarUrl,
+  ]);
 
-
-  
-
-  // محاسبه موقعیت دکمه‌ی trigger برای قرار دادن دراپ‌داون پورتال‌شده
+  // Desktop dropdown positioning
   useEffect(() => {
     if (!open) return;
 
     const updateCoords = () => {
+      if (variant === "mobile") return;
+
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
+
       setCoords({
         bottom: window.innerHeight - rect.top + 8,
         left: rect.left,
@@ -161,14 +172,17 @@ const sessionsRequestRef = useRef<AbortController | null>(null);
     };
 
     updateCoords();
+
     window.addEventListener("resize", updateCoords);
     window.addEventListener("scroll", updateCoords, true);
+
     return () => {
       window.removeEventListener("resize", updateCoords);
       window.removeEventListener("scroll", updateCoords, true);
     };
-  }, [open]);
+  }, [open, variant]);
 
+  // Close on outside click or Escape
   useEffect(() => {
     if (!open) return;
 
@@ -191,404 +205,525 @@ const sessionsRequestRef = useRef<AbortController | null>(null);
 
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
+
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
   }, [open, close]);
 
-async function fetchSessions() {
-  sessionsRequestRef.current?.abort();
+  async function fetchSessions() {
+    sessionsRequestRef.current?.abort();
 
-  const controller = new AbortController();
-  sessionsRequestRef.current = controller;
+    const controller = new AbortController();
+    sessionsRequestRef.current = controller;
 
-  setLoading(true);
-  setError(null);
+    setLoading(true);
+    setError(null);
 
-  try {
-    const res = await fetch("/api/auth/sessions", {
-      cache: "no-store",
-      signal: controller.signal,
-    });
+    try {
+      const res = await fetch("/api/auth/sessions", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
 
-    if (!res.ok) {
-      throw new Error(t("loadError"));
+      if (!res.ok) {
+        throw new Error(t("loadError"));
+      }
+
+      const data = await res.json();
+
+      if (controller.signal.aborted) return;
+
+      const receivedSessions: SessionUser[] =
+        Array.isArray(data.sessions) ? data.sessions : [];
+
+      // هر Slot فقط یک اکانت داشته باشد.
+      const uniqueSessions = Array.from(
+        new Map(
+          receivedSessions.map((session) => [
+            session.slot,
+            session,
+          ]),
+        ).values(),
+      );
+
+      setSessions(uniqueSessions);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      console.error("Failed to load account sessions:", error);
+      setError(t("loadError"));
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
+  }
 
-    const data = await res.json();
+  function handleOpen() {
+    if (switchingSessionId || signoutLoading) return;
 
-    if (controller.signal.aborted) return;
+    const next = !open;
+    setOpen(next);
 
-    const receivedSessions: SessionUser[] =
-      Array.isArray(data.sessions) ? data.sessions : [];
-
-    // هر Slot فقط یک اکانت داشته باشد.
-    const uniqueSessions = Array.from(
-      new Map(
-        receivedSessions.map((session) => [
-          session.slot,
-          session,
-        ]),
-      ).values(),
-    );
-
-    setSessions(uniqueSessions);
-  } catch (error) {
-    if (controller.signal.aborted) return;
-
-    console.error("Failed to load account sessions:", error);
-    setError(t("loadError"));
-  } finally {
-    if (!controller.signal.aborted) {
+    if (next) {
+      void fetchSessions();
+    } else {
+      sessionsRequestRef.current?.abort();
       setLoading(false);
     }
   }
-}
 
-function handleOpen() {
-  if (switchingSessionId || signoutLoading) return;
+  async function handleSwitch(sessionId: string) {
+    if (switchingSessionId || signoutLoading) return;
 
-  const next = !open;
-  setOpen(next);
-
-  if (next) {
-    void fetchSessions();
-  } else {
-    sessionsRequestRef.current?.abort();
-    setLoading(false);
-  }
-}
-
-async function handleSwitch(sessionId: string) {
-  if (switchingSessionId || signoutLoading) return;
-
-  const targetUser = sessions.find(
-    (session) => session.id === sessionId,
-  );
-
-  if (!targetUser?.slot) {
-    setError("Account slot not found.");
-    return;
-  }
-
-  setSwitchingSessionId(sessionId);
-  setError(null);
-
-  try {
-    const res = await fetch("/api/auth/switch", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-      body: JSON.stringify({
-        slot: targetUser.slot,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok || !data.deviceAccountId) {
-      throw new Error(
-        data.error || "Failed to switch account.",
-      );
-    }
-
-    // منو را می‌بندیم و با بارگذاری کامل به اکانت جدید می‌رویم.
-    setOpen(false);
-
-    window.location.assign(
-  `/${locale}/a/${data.deviceAccountId}/profile/${targetUser.username}`,
-    );
-  } catch (error) {
-    console.error("Account switch failed:", error);
-
-    setError(
-      error instanceof Error
-        ? error.message
-        : "Failed to switch account.",
+    const targetUser = sessions.find(
+      (session) => session.id === sessionId,
     );
 
-    setSwitchingSessionId(null);
-  }
-}
-
-
-const handleSignout = async () => {
-  if (signoutLoading) return;
-
-  if (!activeSessionId) {
-    setSignoutError(t("logoutSessionMissing"));
-    return;
-  }
-
-  setSignoutLoading(true);
-  setSignoutError(null);
-
-  try {
-    const res = await fetch("/api/auth/signout", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        sessionId: activeSessionId,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      throw new Error(data.error || t("logoutError"));
-    }
-
-    close();
-    setLogoutDialogOpen(false);
-    setSessions([]);
-
-    if (data.switched && data.deviceAccountId) {
-      window.location.assign(
-        `/${locale}/a/${data.deviceAccountId}`,
-      );
+    if (!targetUser?.slot) {
+      setError("Account slot not found.");
       return;
     }
 
-    window.location.assign(`/${locale}/login`);
-  } catch (error) {
-    console.error("Signout failed:", error);
+    setSwitchingSessionId(sessionId);
+    setError(null);
 
-    setSignoutError(
-      error instanceof Error
-        ? error.message
-        : t("logoutError"),
-    );
-  } finally {
-    setSignoutLoading(false);
+    try {
+      const res = await fetch("/api/auth/switch", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
+        body: JSON.stringify({
+          slot: targetUser.slot,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.deviceAccountId) {
+        throw new Error(
+          data.error || "Failed to switch account.",
+        );
+      }
+
+      setOpen(false);
+
+      window.location.assign(
+        `/${locale}/a/${data.deviceAccountId}/profile/${targetUser.username}`,
+      );
+    } catch (error) {
+      console.error("Account switch failed:", error);
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Failed to switch account.",
+      );
+
+      setSwitchingSessionId(null);
+    }
   }
-};
 
+  const handleSignout = async () => {
+    if (signoutLoading) return;
 
+    if (!activeSessionId) {
+      setSignoutError(t("logoutSessionMissing"));
+      return;
+    }
 
+    setSignoutLoading(true);
+    setSignoutError(null);
 
+    try {
+      const res = await fetch("/api/auth/signout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: activeSessionId,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.error || t("logoutError"));
+      }
+
+      close();
+      setLogoutDialogOpen(false);
+      setSessions([]);
+
+      if (data.switched && data.deviceAccountId) {
+        window.location.assign(
+          `/${locale}/a/${data.deviceAccountId}`,
+        );
+        return;
+      }
+
+      window.location.assign(`/${locale}/login`);
+    } catch (error) {
+      console.error("Signout failed:", error);
+
+      setSignoutError(
+        error instanceof Error
+          ? error.message
+          : t("logoutError"),
+      );
+    } finally {
+      setSignoutLoading(false);
+    }
+  };
 
   return (
     <div className="relative">
       {/* Trigger */}
-      <button
-        ref={triggerRef}
-        disabled={switchingSessionId !== null || signoutLoading}
-aria-busy={switchingSessionId !== null}
-        onClick={handleOpen}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="flex w-full min-w-0 items-center gap-3 rounded-full px-3 py-2 text-start transition-colors hover:bg-muted"
-      >
-        <UserAvatar avatarUrl={triggerUser.avatarUrl} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold leading-tight">
-            {triggerUser.fullName}
-          </p>
-          <p className="truncate text-xs text-muted-foreground">
-            @{triggerUser.username}
-          </p>
-        </div>
-        <svg
-          viewBox="0 0 24 24"
-          className="size-4 shrink-0 fill-muted-foreground"
-        >
-          <circle cx="5" cy="12" r="1.8" />
-          <circle cx="12" cy="12" r="1.8" />
-          <circle cx="19" cy="12" r="1.8" />
-        </svg>
-      </button>
-
-      {/* Dropdown — از طریق portal مستقیماً زیر document.body mount می‌شود
-          تا هیچ overflow/z-index والدی (سایدبار) نتواند آن را ببرد یا مخفی کند */}
-      {mounted &&
-  open &&
-  coords &&
-  createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      style={{
-        position: "fixed",
-        bottom: coords.bottom,
-        left: coords.left,
-        width: coords.width,
-        zIndex: 9999,
-      }}
-      className="
-        isolate
-        origin-bottom-left
-        overflow-hidden
-        rounded-2xl
-        border
-        border-border
-        bg-background
-        text-foreground
-        opacity-100
-        shadow-2xl
-      "
-    >
-      {/* Active user */}
-      <div className="flex items-center gap-3 bg-background px-4 py-3">
-        <UserAvatar avatarUrl={triggerUser.avatarUrl} />
-
-        <div className="min-w-0 flex-1 text-start">
-          <p className="truncate text-sm font-bold leading-tight">
-            {triggerUser.fullName}
-          </p>
-
-          <p className="truncate text-xs text-muted-foreground">
-            @{triggerUser.username}
-          </p>
-        </div>
-
-        <CheckIcon />
-      </div>
-
-      <hr className="border-border" />
-
-      {/* Loading */}
-      {loading && (
-        <div className="bg-background py-1">
-          <AvatarSkeletonRow />
-        </div>
-      )}
-
-      {/* Error */}
-      {error && !loading && (
-        <p className="bg-background px-4 py-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      {/* Other accounts */}
-      {!loading && !error && otherUsers.length > 0 && (
-        <>
-          {otherUsers.map((session) => (
-           <button
-  key={session.id}
-  type="button"
-  role="menuitem"
-  disabled={switchingSessionId !== null || signoutLoading}
-  aria-busy={switchingSessionId === session.id}
-  onClick={() => void handleSwitch(session.id)}
-  className="
-    flex w-full items-center gap-3
-    bg-background px-4 py-3
-    text-start transition-colors
-    hover:bg-muted
-    disabled:cursor-wait disabled:opacity-60
-  "
->
-  <UserAvatar avatarUrl={session.avatarUrl} />
-
-  <div className="min-w-0 flex-1">
-    <p className="truncate text-sm font-medium">
-      {session.fullName}
-    </p>
-
-    <p className="truncate text-xs text-muted-foreground">
-      @{session.username}
-    </p>
-  </div>
-
-  {switchingSessionId === session.id && (
-    <svg
-      className="size-5 shrink-0 animate-spin text-primary"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-label="Switching account"
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        stroke="currentColor"
-        strokeWidth="3"
-        className="opacity-25"
-      />
-      <path
-        d="M21 12a9 9 0 0 0-9-9"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
-  )}
-</button>
-          ))}
-
-          <hr className="border-border" />
-        </>
-      )}
-
-      {/* Actions */}
-      {!loading && (
-        <>
+      {variant === "mobile" ? (
+        <div className="flex flex-col items-center justify-center">
           <button
+            ref={triggerRef}
             type="button"
-            role="menuitem"
-            onClick={() => {
-              close();
-              router.push(`/${locale}/login?mode=add`);
-            }}
-            className="
-              flex w-full items-center gap-3
-              bg-background px-4 py-3
-              text-start transition-colors
-              hover:bg-muted
-            "
+            disabled={switchingSessionId !== null || signoutLoading}
+            aria-busy={switchingSessionId !== null}
+            aria-label="Open profile menu"
+            onClick={handleOpen}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            className="flex h-8 w-8 items-center justify-center rounded-full transition-opacity hover:opacity-80 disabled:opacity-50"
           >
-            <PlusAvatarIcon />
-
-            <span className="text-sm font-medium">
-              {t("addAccount")}
-            </span>
+            <div
+              className={cn(
+                "relative h-7 w-7 overflow-hidden rounded-full border border-border",
+                open && "ring-2 ring-primary ring-offset-1 ring-offset-background",
+              )}
+            >
+              {triggerUser.avatarUrl ? (
+                <Image
+                  src={triggerUser.avatarUrl}
+                  alt=""
+                  fill
+                  sizes="28px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="h-full w-full bg-muted" />
+              )}
+            </div>
           </button>
 
-          <hr className="border-border" />
+          <span
+            className={cn(
+              "mt-0.5 text-[10px] tracking-tight",
+              open ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            Profile
+          </span>
+        </div>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          disabled={switchingSessionId !== null || signoutLoading}
+          aria-busy={switchingSessionId !== null}
+          onClick={handleOpen}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className="flex w-full min-w-0 items-center gap-3 rounded-full px-3 py-2 text-start transition-colors hover:bg-muted"
+        >
+          <UserAvatar avatarUrl={triggerUser.avatarUrl} />
 
-          <button
-  type="button"
-  role="menuitem"
-  onClick={() => {
-    close();
-    setSignoutError(null);
-    setLogoutDialogOpen(true);
-  }}
-  className="
-    w-full bg-background px-4 py-3
-    text-start text-sm font-medium
-    transition-colors hover:bg-muted
-  "
->
-  {t("logoutUser", {
-    username: triggerUser.username,
-  })}
-</button>
-        </>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold leading-tight">
+              {triggerUser.fullName}
+            </p>
+
+            <p className="truncate text-xs text-muted-foreground">
+              @{triggerUser.username}
+            </p>
+          </div>
+
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4 shrink-0 fill-muted-foreground"
+          >
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </button>
       )}
-    </div>,
-    document.body
-  )}
-  <LogoutConfirmDialog
-  open={logoutDialogOpen}
-  username={triggerUser.username}
-  loading={signoutLoading}
-  error={signoutError}
-  onCancel={() => {
-    if (signoutLoading) return;
 
-    setLogoutDialogOpen(false);
-    setSignoutError(null);
-  }}
-  onConfirm={handleSignout}
-/>
+      {/* Portal */}
+      {mounted &&
+        open &&
+        (variant === "mobile" || coords) &&
+        createPortal(
+          <>
+            {/* Mobile Drawer backdrop */}
+            {variant === "mobile" && (
+              <button
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={close}
+                className="fixed inset-0 bg-black/50"
+                style={{ zIndex: 9998 }}
+              />
+            )}
 
+            <div
+              ref={menuRef}
+              role="menu"
+              style={
+                variant === "mobile"
+                  ? {
+                      position: "fixed",
+                      top: 0,
+                      left: 0,
+                      bottom: 0,
+                      width: "min(320px, 88vw)",
+                      maxHeight: "100dvh",
+                      overflowY: "auto",
+                      zIndex: 9999,
+                    }
+                  : {
+                      position: "fixed",
+                      bottom: coords!.bottom,
+                      left: coords!.left,
+                      width: coords!.width,
+                      overflowY: "auto",
+                      zIndex: 9999,
+                    }
+              }
+              className={cn(
+                "isolate bg-background text-foreground shadow-2xl",
+                variant === "mobile"
+                  ? "overflow-x-hidden rounded-e-2xl border-e border-border"
+                  : "origin-bottom-left overflow-hidden rounded-2xl border border-border",
+              )}
+            >
+              {/* Mobile Drawer Header */}
+              {variant === "mobile" && (
+                <div className="flex items-center justify-between px-4 py-3">
+                  <span className="text-lg font-bold">
+                    Menu
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={close}
+                    aria-label="Close menu"
+                    className="rounded-full p-2 transition-colors hover:bg-muted"
+                  >
+                    <X className="size-5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Active user */}
+              <div className="flex items-center gap-3 bg-background px-4 py-3">
+                <UserAvatar avatarUrl={triggerUser.avatarUrl} />
+
+                <div className="min-w-0 flex-1 text-start">
+                  <p className="truncate text-sm font-bold leading-tight">
+                    {triggerUser.fullName}
+                  </p>
+
+                  <p className="truncate text-xs text-muted-foreground">
+                    @{triggerUser.username}
+                  </p>
+                </div>
+
+                <CheckIcon />
+              </div>
+
+              <hr className="border-border" />
+
+              {/* Account Navigation - Mobile Only */}
+              {variant === "mobile" && (
+                <>
+                  <div className="bg-background py-1">
+                    <Link
+                      href={`/${locale}/a/${deviceAccountId}/profile/${triggerUser.username}`}
+                      role="menuitem"
+                      onClick={close}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm font-medium transition-colors hover:bg-muted"
+                    >
+                      <User className="size-5 shrink-0" />
+                      <span>Profile</span>
+                    </Link>
+
+                    <Link
+                      href={`/${locale}/a/${deviceAccountId}/bookmarks`}
+                      role="menuitem"
+                      onClick={close}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm font-medium transition-colors hover:bg-muted"
+                    >
+                      <Bookmark className="size-5 shrink-0" />
+                      <span>Bookmarks</span>
+                    </Link>
+
+                    <Link
+                      href={`/${locale}/a/${deviceAccountId}/settings`}
+                      role="menuitem"
+                      onClick={close}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm font-medium transition-colors hover:bg-muted"
+                    >
+                      <Settings className="size-5 shrink-0" />
+                      <span>Settings</span>
+                    </Link>
+                  </div>
+
+                  <hr className="border-border" />
+                </>
+              )}
+
+              {/* Loading */}
+              {loading && (
+                <div className="bg-background py-1">
+                  <AvatarSkeletonRow />
+                </div>
+              )}
+
+              {/* Error */}
+              {error && !loading && (
+                <p className="bg-background px-4 py-3 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+
+              {/* Other accounts */}
+              {!loading && !error && otherUsers.length > 0 && (
+                <>
+                  {otherUsers.map((session) => (
+                    <button
+                      key={session.id}
+                      type="button"
+                      role="menuitem"
+                      disabled={switchingSessionId !== null || signoutLoading}
+                      aria-busy={switchingSessionId === session.id}
+                      onClick={() => void handleSwitch(session.id)}
+                      className="
+                        flex w-full items-center gap-3
+                        bg-background px-4 py-3
+                        text-start transition-colors
+                        hover:bg-muted
+                        disabled:cursor-wait disabled:opacity-60
+                      "
+                    >
+                      <UserAvatar avatarUrl={session.avatarUrl} />
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {session.fullName}
+                        </p>
+
+                        <p className="truncate text-xs text-muted-foreground">
+                          @{session.username}
+                        </p>
+                      </div>
+
+                      {switchingSessionId === session.id && (
+                        <svg
+                          className="size-5 shrink-0 animate-spin text-primary"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          aria-label="Switching account"
+                        >
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="9"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            className="opacity-25"
+                          />
+
+                          <path
+                            d="M21 12a9 9 0 0 0-9-9"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  ))}
+
+                  <hr className="border-border" />
+                </>
+              )}
+
+              {/* Actions */}
+              {!loading && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      close();
+                      router.push(`/${locale}/login?mode=add`);
+                    }}
+                    className="
+                      flex w-full items-center gap-3
+                      bg-background px-4 py-3
+                      text-start transition-colors
+                      hover:bg-muted
+                    "
+                  >
+                    <PlusAvatarIcon />
+
+                    <span className="text-sm font-medium">
+                      {t("addAccount")}
+                    </span>
+                  </button>
+
+                  <hr className="border-border" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      close();
+                      setSignoutError(null);
+                      setLogoutDialogOpen(true);
+                    }}
+                    className="
+                      w-full bg-background px-4 py-3
+                      text-start text-sm font-medium
+                      transition-colors hover:bg-muted
+                    "
+                  >
+                    {t("logoutUser", {
+                      username: triggerUser.username,
+                    })}
+                  </button>
+                </>
+              )}
+            </div>
+          </>,
+          document.body,
+        )}
+
+      <LogoutConfirmDialog
+        open={logoutDialogOpen}
+        username={triggerUser.username}
+        loading={signoutLoading}
+        error={signoutError}
+        onCancel={() => {
+          if (signoutLoading) return;
+
+          setLogoutDialogOpen(false);
+          setSignoutError(null);
+        }}
+        onConfirm={handleSignout}
+      />
     </div>
   );
 }
