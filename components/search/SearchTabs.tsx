@@ -1,3 +1,4 @@
+//components\search\SearchTabs.tsx
 "use client";
 
 import Link from "next/link";
@@ -6,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 interface SearchTabsProps {
   locale: string;
+  accountId: string;
   query: string;
 }
 
@@ -15,7 +17,7 @@ const tabs = [
   { key: "people", label: "People" },
 ];
 
-export function SearchTabs({ locale, query }: SearchTabsProps) {
+export function SearchTabs({ locale, accountId, query }: SearchTabsProps) {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") ?? "top";
 
@@ -27,7 +29,7 @@ export function SearchTabs({ locale, query }: SearchTabsProps) {
         return (
           <Link
             key={tab.key}
-            href={`/${locale}/search?q=${encodeURIComponent(query)}&tab=${tab.key}`}
+            href={`/${locale}/a/${accountId}/search?q=${encodeURIComponent(query)}&tab=${tab.key}`}
             className={cn(
               "relative px-4 py-4 text-center text-sm font-semibold",
               "text-muted-foreground hover:bg-accent/50",

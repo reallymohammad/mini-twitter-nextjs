@@ -1,14 +1,23 @@
-// components/MobileBottomNav.tsx 
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Compass, Bell, Mail, User as UserIcon, Feather } from "lucide-react";
+import {
+  Home,
+  Compass,
+  Bell,
+  Mail,
+  User as UserIcon,
+  Feather,
+} from "lucide-react";
+
 import { cn } from "@/lib/utils";
+import { useAuthPrompt } from "@/components/auth/AuthPromptProvider";
 
 interface MobileBottomNavProps {
   locale: string;
+  deviceAccountId: string | null;
   user: {
     username: string;
     fullName?: string | null;
@@ -20,54 +29,81 @@ interface MobileBottomNavProps {
 
 export default function MobileBottomNav({
   locale,
+  deviceAccountId,
   user,
   unreadDMs = 0,
   unreadNotifications = 0,
 }: MobileBottomNavProps) {
   const pathname = usePathname();
+  const { openAuthPrompt } = useAuthPrompt();
 
-  // در صفحات ورود/ثبت‌نام، ایجاد توییت، یا وقتی کاربر داخل یک چت است نوار را پنهان می‌کنیم
-  const isInsideChat = pathname.includes(`/${locale}/messages/`) && pathname !== `/${locale}/messages`;
-  const isAuthOrCompose =
-    pathname.includes("/login") ||
-    pathname.includes("/signup") ||
-    pathname.includes("/compose");
+  const isAuthenticated = Boolean(user && deviceAccountId);
 
-  if (isAuthOrCompose || isInsideChat) return null;
+  const accountRoot = deviceAccountId
+    ? `/${locale}/a/${deviceAccountId}`
+    : null;
 
-  const profileHref = user ? `/${locale}/${user.username}` : `/${locale}/login`;
+  const homeHref = accountRoot ?? `/${locale}`;
+
+  const composeHref = accountRoot
+    ? `${accountRoot}/compose`
+    : null;
+
+  const isInsideChat = Boolean(
+    accountRoot &&
+      pathname.startsWith(`${accountRoot}/messages/`)
+  );
+
+  const isComposePage = Boolean(
+    composeHref &&
+      (pathname === composeHref ||
+        pathname.startsWith(`${composeHref}/`))
+  );
+
+  if (isInsideChat || isComposePage) return null;
+
+  const profileHref =
+    accountRoot && user
+      ? `${accountRoot}/profile/${user.username}`
+      : null;
 
   const navItems = [
     {
       id: "home",
       label: "Home",
-      href: `/${locale}/home`,
+      href: homeHref,
       icon: Home,
-      isActive: pathname === `/${locale}/home` || pathname === `/${locale}`,
+      requiresAuth: false,
       badge: 0,
     },
     {
       id: "explore",
       label: "Explore",
-      href: `/${locale}/explore`,
+      href: accountRoot
+        ? `${accountRoot}/search`
+        : `/${locale}`,
       icon: Compass,
-      isActive: pathname.startsWith(`/${locale}/explore`),
+      requiresAuth: false,
       badge: 0,
     },
     {
       id: "notifications",
       label: "Notifications",
-      href: `/${locale}/notifications`,
+      href: accountRoot
+        ? `${accountRoot}/notifications`
+        : null,
       icon: Bell,
-      isActive: pathname.startsWith(`/${locale}/notifications`),
+      requiresAuth: true,
       badge: unreadNotifications,
     },
     {
       id: "messages",
       label: "Messages",
-      href: `/${locale}/messages`,
+      href: accountRoot
+        ? `${accountRoot}/messages`
+        : null,
       icon: Mail,
-      isActive: pathname.startsWith(`/${locale}/messages`),
+      requiresAuth: true,
       badge: unreadDMs,
     },
     {
@@ -75,17 +111,33 @@ export default function MobileBottomNav({
       label: "Profile",
       href: profileHref,
       icon: UserIcon,
-      isActive: Boolean(user && pathname.startsWith(`/${locale}/${user.username}`)),
+      requiresAuth: true,
       badge: 0,
     },
   ];
 
+  function isItemActive(
+    id: string,
+    href: string | null,
+  ) {
+    if (!href) return false;
+
+    if (id === "home") {
+      return pathname === href;
+    }
+
+    return (
+      pathname === href ||
+      pathname.startsWith(`${href}/`)
+    );
+  }
+
   return (
     <>
       {/* دکمه شناور ارسال توییت مخصوص موبایل */}
-      {user && (
+      {isAuthenticated && composeHref && (
         <Link
-          href={`/${locale}/compose`}
+          href={composeHref}
           className="md:hidden fixed bottom-20 end-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform active:scale-95 hover:bg-primary/90"
           aria-label="New Tweet"
         >
@@ -97,32 +149,24 @@ export default function MobileBottomNav({
       <nav className="md:hidden fixed bottom-0 start-0 end-0 z-30 flex h-16 items-center justify-around border-t border-border bg-background/85 px-1 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = item.isActive;
+          const isActive = isItemActive(item.id, item.href);
           const hasBadge = item.badge > 0;
 
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              className={cn(
-                "flex flex-1 flex-col items-center justify-center py-1 transition-colors text-muted-foreground hover:text-foreground",
-                isActive && "text-primary font-semibold"
-              )}
-            >
+          const content = (
+            <>
               <div className="relative p-1">
-                {/* نمایش بج اعلان یا پیام خوانده‌نشده */}
                 {hasBadge && (
                   <span className="absolute -top-0.5 -end-1 z-10 flex min-w-4 h-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-black text-white shadow-sm ring-2 ring-background animate-in zoom-in-75">
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 )}
 
-                {/* برای پروفایل در صورت وجود عکس، آواتار بندانگشتی نشان داده می‌شود */}
                 {item.id === "profile" && user?.avatarUrl ? (
                   <div
                     className={cn(
                       "relative h-6 w-6 rounded-full overflow-hidden border border-border",
-                      isActive && "ring-2 ring-primary ring-offset-1 ring-offset-background"
+                      isActive &&
+                        "ring-2 ring-primary ring-offset-1 ring-offset-background"
                     )}
                   >
                     <Image
@@ -146,7 +190,42 @@ export default function MobileBottomNav({
                   <span className="absolute -bottom-1 start-1/2 -translate-x-1/2 h-1 w-1 rounded-full bg-primary" />
                 )}
               </div>
-              <span className="text-[10px] mt-0.5 tracking-tight">{item.label}</span>
+
+              <span className="text-[10px] mt-0.5 tracking-tight">
+                {item.label}
+              </span>
+            </>
+          );
+
+          const className = cn(
+            "flex flex-1 flex-col items-center justify-center py-1 transition-colors text-muted-foreground hover:text-foreground",
+            isActive && "text-primary font-semibold"
+          );
+
+          if (
+            (item.requiresAuth && !isAuthenticated) ||
+            !item.href
+          ) {
+            return (
+              <button
+                key={item.id}
+                type="button"
+onClick={() => openAuthPrompt()}
+                className={className}
+              >
+                {content}
+              </button>
+            );
+          }
+
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={className}
+            >
+              {content}
             </Link>
           );
         })}

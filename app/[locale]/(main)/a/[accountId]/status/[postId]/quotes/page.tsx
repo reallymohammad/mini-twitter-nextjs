@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -9,20 +9,39 @@ import {
   sanitizePostRelations,
 } from "@/lib/prisma/postInclude";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 import type { PostWithRelations } from "@/lib/types/post";
 
 interface QuotesPageProps {
   params: Promise<{
     postId: string;
     locale: string;
+    accountId: string;
   }>;
 }
 
 export default async function QuotesPage({ params }: QuotesPageProps) {
-  const { postId, locale } = await params;
-  const currentUser = await getCurrentUser();
-  const viewerId = currentUser?.id;
+  const { locale, accountId, postId } = await params;
+
+const auth = await readAccountSession(accountId);
+
+if (
+  auth.status === "UNAUTHENTICATED" ||
+  auth.status === "REAUTH_REQUIRED"
+) {
+  redirect(`/${locale}/login`);
+}
+
+if (auth.status === "ACCOUNT_MISMATCH") {
+  notFound();
+}
+
+if (auth.status !== "AUTHENTICATED") {
+  return null;
+}
+
+const currentUserId = auth.session.userId;
+  const viewerId = currentUserId;
 
   // برای نمایش فهرست کوت‌ها، پست اصلی نباید صرفاً به این دلیل که
   // بیننده نویسنده‌اش را بلاک کرده از نتیجه حذف شود.
@@ -101,7 +120,7 @@ export default async function QuotesPage({ params }: QuotesPageProps) {
     <div className="flex min-h-screen w-full max-w-2xl flex-col border-r border-border">
       <div className="sticky top-0 z-10 flex items-center gap-6 border-b border-border bg-background/80 px-4 py-3 backdrop-blur-md">
         <Link
-          href={`/${locale}/status/${postId}`}
+          href={`/${locale}/a/${accountId}/status/${postId}`}
           aria-label="Back to post"
           className="rounded-full p-2 transition hover:bg-accent"
         >

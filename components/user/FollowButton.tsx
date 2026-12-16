@@ -10,6 +10,7 @@ type FollowStatus = "PENDING" | "ACCEPTED" | null;
 
 interface FollowButtonProps {
   targetUserId: string;
+  accountId: string;
   initialIsFollowing?: boolean;
   initialStatus?: FollowStatus;
   currentUserId?: string;
@@ -19,6 +20,7 @@ interface FollowButtonProps {
 
 export default function FollowButton({
   targetUserId,
+  accountId,
   initialIsFollowing = false,
   initialStatus,
   currentUserId,
@@ -55,7 +57,7 @@ export default function FollowButton({
       const res = await fetch("/api/follow", {
         method: shouldFollow ? "POST" : "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetUserId }),
+        body: JSON.stringify({ targetUserId, accountId }),
       });
 
       const data = await res.json().catch(() => null);

@@ -217,6 +217,7 @@ export default function FollowListSearch({
 
               {user.id !== currentUserId && (
                 <FollowButton
+                accountId={accountId}
                   targetUserId={user.id}
                   initialIsFollowing={user.isFollowing}
                   currentUserId={currentUserId}

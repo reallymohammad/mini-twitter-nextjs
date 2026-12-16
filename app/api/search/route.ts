@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchUsers, searchPostsTop } from "@/lib/search/query";
-import { getCurrentUser } from "@/lib/session";
-
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 export const dynamic = "force-dynamic";
 
 function serializeBigInt<T>(value: T): T {
@@ -31,9 +30,38 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const sessionUser = await getCurrentUser();
-    const viewerId = sessionUser?.id ?? null;
+    const accountId = searchParams.get("accountId");
 
+let viewerId: string | null = null;
+
+if (accountId) {
+  const auth = await readAccountSession(accountId);
+
+  switch (auth.status) {
+    case "AUTHENTICATED":
+      viewerId = auth.session.userId;
+      break;
+
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      return NextResponse.json(
+        { error: "AUTH_REQUIRED" },
+        { status: 401 },
+      );
+
+    case "ACCOUNT_MISMATCH":
+      return NextResponse.json(
+        { error: "ACCOUNT_MISMATCH" },
+        { status: 404 },
+      );
+
+    default:
+      return NextResponse.json(
+        { error: auth.status },
+        { status: 503 },
+      );
+  }
+}
     const shouldSearchUsers = type !== "posts";
     const shouldSearchPosts = type !== "people";
 

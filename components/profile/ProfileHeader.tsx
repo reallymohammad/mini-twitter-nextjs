@@ -626,11 +626,14 @@ export default function ProfileHeader({
                       />
                     )}
 
-                    <FollowButton
-                      targetUserId={user.id}
-                      initialStatus={followStatus}
-                      currentUserId={currentUserId}
-                    />
+                   {accountId && (
+  <FollowButton
+    accountId={accountId}
+    targetUserId={user.id}
+    initialStatus={followStatus}
+    currentUserId={currentUserId}
+  />
+)}
                   </>
                 )}
               </>

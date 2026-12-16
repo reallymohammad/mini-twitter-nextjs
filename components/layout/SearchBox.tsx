@@ -8,10 +8,18 @@ import { Input } from "@/components/ui/input";
 import { useUserSuggestions } from "@/lib/hooks/useUserSuggestions";
 import Image from "next/image";
 
-export function SearchBox() {
-  const router = useRouter();
-  const { locale } = useParams<{ locale: string }>();
+interface SearchBoxProps {
+  deviceAccountId?: string | null;
+}
 
+export function SearchBox({ deviceAccountId }: SearchBoxProps) {
+  const router = useRouter();
+  const { locale, accountId: routeAccountId } = useParams<{
+    locale: string;
+    accountId?: string;
+  }>();
+
+  const accountId = routeAccountId ?? deviceAccountId ?? undefined;
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
@@ -21,8 +29,10 @@ export function SearchBox() {
 
   // حداقل ۲ کاراکتر برای شروع جستجو
   const effectiveQuery = query.trim().length >= 2 ? query.trim() : "";
-  const { users, loading } = useUserSuggestions(effectiveQuery);
-
+const { users, loading } = useUserSuggestions(
+  effectiveQuery,
+  accountId,
+);
   // مدیریت بستن دراپ‌داون با کلیک بیرون از آن
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -57,8 +67,11 @@ export function SearchBox() {
       if (e.key === "Enter" && query.trim()) {
         e.preventDefault();
         setIsOpen(false);
-        router.push(`/${locale}/search?q=${encodeURIComponent(query.trim())}`);
-      }
+router.push(
+  accountId
+    ? `/${locale}/a/${accountId}/search?q=${encodeURIComponent(query.trim())}`
+    : `/${locale}/login`,
+);     }
       return;
     }
 
@@ -72,12 +85,18 @@ export function SearchBox() {
       e.preventDefault();
       if (selectedIndex >= 0 && selectedIndex < users.length) {
         const selectedUser = users[selectedIndex];
-        setIsOpen(true); // یا false برای بستن
-        router.push(`/${locale}/${selectedUser.username}`);
-      } else if (query.trim()) {
+setIsOpen(false);
+router.push(
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${selectedUser.username}`
+    : `/${locale}/${selectedUser.username}`,
+);      } else if (query.trim()) {
         setIsOpen(false);
-        router.push(`/${locale}/search?q=${encodeURIComponent(query.trim())}`);
-      }
+router.push(
+  accountId
+    ? `/${locale}/a/${accountId}/search?q=${encodeURIComponent(query.trim())}`
+    : `/${locale}/login`,
+);     }
     } else if (e.key === "Escape") {
       setIsOpen(false);
       inputRef.current?.blur();
@@ -126,8 +145,11 @@ export function SearchBox() {
                     onMouseDown={(e) => {
                       e.preventDefault();
                       setIsOpen(false);
-                      router.push(`/${locale}/${user.username}`);
-                    }}
+router.push(
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${user.username}`
+    : `/${locale}/${user.username}`,
+);                    }}
                     className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
                       isSelected ? "bg-accent text-accent-foreground" : "hover:bg-muted/50"
                     }`}

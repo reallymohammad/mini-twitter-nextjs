@@ -1,3 +1,4 @@
+//lib\hooks\useUserSuggestions.ts
 "use client";
 
 import { useEffect, useState } from "react";
@@ -9,7 +10,10 @@ export interface SuggestedUser {
   avatarUrl: string | null;
 }
 
-export function useUserSuggestions(query: string) {
+export function useUserSuggestions(
+  query: string,
+  accountId?: string,
+) {
   const [users, setUsers] = useState<SuggestedUser[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -29,7 +33,9 @@ export function useUserSuggestions(query: string) {
     const timer = window.setTimeout(async () => {
       try {
         const response = await fetch(
-          `/api/search/suggestions?q=${encodeURIComponent(trimmed)}`,
+          `/api/search/suggestions?q=${encodeURIComponent(trimmed)}${
+  accountId ? `&accountId=${encodeURIComponent(accountId)}` : ""
+}`,
           { signal: controller.signal },
         );
 
@@ -65,7 +71,7 @@ export function useUserSuggestions(query: string) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, accountId]);
 
   return { users, loading };
 }

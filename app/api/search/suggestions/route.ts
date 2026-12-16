@@ -1,7 +1,7 @@
 // app/api/search/suggestions/route.ts
 import { type NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/session";
 import { searchUsers } from "@/lib/search/query";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
@@ -10,8 +10,40 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ users: [] });
   }
 
-  const user = await getCurrentUser();
-  const viewerId = user?.id ?? null;
+ const accountId = req.nextUrl.searchParams.get("accountId");
+
+let viewerId: string | null = null;
+
+if (accountId) {
+  const auth = await readAccountSession(accountId);
+
+  switch (auth.status) {
+    case "AUTHENTICATED":
+      viewerId = auth.session.userId;
+      break;
+
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      return NextResponse.json(
+        { error: "AUTH_REQUIRED" },
+        { status: 401 },
+      );
+
+    case "ACCOUNT_MISMATCH":
+      return NextResponse.json(
+        { error: "ACCOUNT_MISMATCH" },
+        { status: 404 },
+      );
+
+    default:
+      return NextResponse.json(
+        { error: auth.status },
+        { status: 503 },
+      );
+  }
+} else {
+   viewerId = null;
+}
 
   try {
     const { items } = await searchUsers({ query: q, viewerId, limit: 6 });

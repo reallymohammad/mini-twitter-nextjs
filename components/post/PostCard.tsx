@@ -20,6 +20,7 @@ interface PostCardProps {
   post: PostWithRelations;
   currentUserId?: string;
   locale: string;
+  accountId?: string;
   redirectAfterDelete?: boolean;
   fallbackHref?: string;
   repostedByName?: string;
@@ -36,6 +37,7 @@ export default function PostCard({
   post,
   currentUserId,
   locale,
+  accountId,
   redirectAfterDelete = false,
   fallbackHref = `/${locale}`,
   repostedByName,
@@ -116,8 +118,11 @@ export default function PostCard({
       )}
 
       <Link
-        href={`/${locale}/${displayAuthor.username}`}
-        onClick={(event) => event.stopPropagation()}
+href={
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${displayAuthor.username}`
+    : `/${locale}/${displayAuthor.username}`
+}        onClick={(event) => event.stopPropagation()}
         className="relative z-[1] block size-10"
       >
         {displayAuthor.avatarUrl ? (
@@ -194,7 +199,9 @@ export default function PostCard({
               />
 
               <Link
-                href={`/${locale}/status/${post.replyToId}`}
+                href={accountId
+  ? `/${locale}/a/${accountId}/status/${post.replyToId}`
+  : `/${locale}/status/${post.replyToId}`}
                 onClick={(event) => event.stopPropagation()}
                 className="shrink-0 hover:underline"
               >
@@ -203,7 +210,11 @@ export default function PostCard({
 
               {replyToUser && (
                 <Link
-                  href={`/${locale}/${replyToUser.username}`}
+                  href={
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${replyToUser.username}`
+    : `/${locale}/${replyToUser.username}`
+}
                   onClick={(event) => event.stopPropagation()}
                   className="min-w-0 truncate text-indigo-500 hover:underline"
                 >
@@ -250,7 +261,9 @@ export default function PostCard({
 
   return (
     <article
-      onClick={() => router.push(`/${locale}/status/${post.id}`)}
+      onClick={() => router.push(accountId
+  ? `/${locale}/a/${accountId}/status/${post.id}`
+  : `/${locale}/status/${post.id}`)}
       className={`relative cursor-pointer border-b border-border p-3 transition hover:bg-accent/40 ${
         focused ? "bg-accent/15" : ""
       }`}
@@ -290,7 +303,9 @@ export default function PostCard({
             />
 
             <Link
-              href={`/${locale}/status/${post.replyToId}`}
+              href={accountId
+  ? `/${locale}/a/${accountId}/status/${post.replyToId}`
+  : `/${locale}/status/${post.replyToId}`}
               onClick={(event) => event.stopPropagation()}
               className="shrink-0 hover:underline"
             >
@@ -299,7 +314,11 @@ export default function PostCard({
 
             {replyToUser && (
               <Link
-                href={`/${locale}/${replyToUser.username}`}
+                href={
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${replyToUser.username}`
+    : `/${locale}/${replyToUser.username}`
+}
                 onClick={(event) => event.stopPropagation()}
                 className="min-w-0 truncate text-indigo-500 hover:underline"
               >
@@ -316,8 +335,11 @@ export default function PostCard({
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <Link
-                href={`/${locale}/${displayAuthor.username}`}
-                onClick={(event) => event.stopPropagation()}
+href={
+  accountId
+    ? `/${locale}/a/${accountId}/profile/${displayAuthor.username}`
+    : `/${locale}/${displayAuthor.username}`
+}                onClick={(event) => event.stopPropagation()}
                 className="min-w-0 truncate text-sm font-bold text-foreground hover:underline"
               >
                 {displayAuthor.fullName}
@@ -375,8 +397,11 @@ export default function PostCard({
           )}
 
           {hasQuote && (
-            <QuotedPostCard quotedPost={quotedTarget} locale={locale} />
-          )}
+<QuotedPostCard
+  quotedPost={quotedTarget}
+  locale={locale}
+  accountId={accountId}
+/>          )}
 
           <div
             className="mt-2"

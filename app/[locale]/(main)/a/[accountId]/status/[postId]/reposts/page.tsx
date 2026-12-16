@@ -1,24 +1,46 @@
-import { notFound } from "next/navigation";
+//app\[locale]\(main)\a\[accountId]\status\[postId]\reposts\page.tsx
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, User } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 import { getVisiblePostWhere } from "@/lib/prisma/postInclude";
 import FollowButton from "@/components/user/FollowButton";
 
 interface Props {
-  params: Promise<{ locale: string; postId: string }>;
+  params: Promise<{
+    locale: string;
+    accountId: string;
+    postId: string;
+  }>;
 }
 
 export default async function RepostsPage({ params }: Props) {
-  const { locale, postId } = await params;
-  const currentUser = await getCurrentUser();
+const { locale, accountId, postId } = await params;
 
+const auth = await readAccountSession(accountId);
+
+if (
+  auth.status === "UNAUTHENTICATED" ||
+  auth.status === "REAUTH_REQUIRED"
+) {
+  redirect(`/${locale}/login`);
+}
+
+if (auth.status === "ACCOUNT_MISMATCH") {
+  notFound();
+}
+
+if (auth.status !== "AUTHENTICATED") {
+  return null;
+}
+
+const currentUserId = auth.session.userId;
  const post = await prisma.post.findFirst({
   where: {
     id: postId,
-    ...getVisiblePostWhere(currentUser?.id, {
+    ...getVisiblePostWhere(currentUserId, {
       includeBlockedByViewer: true,
     }),
   },
@@ -31,26 +53,26 @@ export default async function RepostsPage({ params }: Props) {
     deletedAt: null,
 
     // حذف کاربرانی که یکی از دو طرف رابطه، دیگری را بلاک کرده است.
-    ...(currentUser
+    ...(currentUserId
       ? {
           blockedBy: {
-            none: { blockerId: currentUser.id },
+            none: { blockerId: currentUserId },
           },
           blocking: {
-            none: { blockedId: currentUser.id },
+            none: { blockedId: currentUserId },
           },
         }
       : {}),
 
     OR: [
       { isPrivate: false },
-      ...(currentUser
+      ...(currentUserId
         ? [
-            { id: currentUser.id },
+            { id: currentUserId },
             {
               followers: {
                 some: {
-                  followerId: currentUser.id,
+                  followerId: currentUserId,
                   status: "ACCEPTED" as const,
                 },
               },
@@ -81,10 +103,10 @@ export default async function RepostsPage({ params }: Props) {
 
   const followingIds = new Set<string>();
 
-  if (currentUser && reposts.length > 0) {
+  if (currentUserId && reposts.length > 0) {
     const follows = await prisma.follow.findMany({
       where: {
-        followerId: currentUser.id,
+        followerId: currentUserId,
         followingId: { in: reposts.map(({ user }) => user.id) },
         status: "ACCEPTED",
       },
@@ -100,7 +122,7 @@ export default async function RepostsPage({ params }: Props) {
     <div className="mx-auto min-h-screen max-w-2xl border-x border-border">
       <div className="sticky top-0 z-10 flex items-center gap-6 border-b border-border bg-background/80 px-4 py-3 backdrop-blur-md">
         <Link
-          href={`/${locale}/status/${postId}`}
+          href={`/${locale}/a/${accountId}/status/${postId}`}
           className="-ml-2 rounded-full p-2 transition-colors hover:bg-muted"
           aria-label="Back to post"
         >
@@ -122,7 +144,7 @@ export default async function RepostsPage({ params }: Props) {
               className="flex items-center justify-between p-4 transition-colors hover:bg-muted/30"
             >
               <Link
-                href={`/${locale}/${user.username}`}
+                href={`/${locale}/a/${accountId}/profile/${user.username}`}
                 className="flex min-w-0 flex-1 items-start gap-3 pr-2"
               >
                 <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
@@ -154,9 +176,11 @@ export default async function RepostsPage({ params }: Props) {
               </Link>
 
               <FollowButton
+              accountId={accountId}
+
                 targetUserId={user.id}
                 initialIsFollowing={followingIds.has(user.id)}
-                currentUserId={currentUser?.id}
+                currentUserId={currentUserId}
               />
             </div>
           ))

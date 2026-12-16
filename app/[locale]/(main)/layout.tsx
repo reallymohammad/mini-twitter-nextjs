@@ -1,4 +1,4 @@
-
+//app\[locale]\(main)\layout.tsx
 import LeftSidebar from "@/components/layout/LeftSidebar";
 import RightSidebar from "@/components/layout/RightSidebar";
 import MobileBottomNav from "@/components/MobileBottomNav";
@@ -60,13 +60,17 @@ export default async function MainLayout({
 
         {/* Right Sidebar */}
         <aside className="hidden h-screen w-80 shrink-0 sticky top-0 overflow-y-auto lg:block">
-          <RightSidebar locale={locale} />
+<RightSidebar
+  locale={locale}
+  deviceAccountId={deviceAccountId}
+/>
         </aside>
       </div>
 
       {/* Mobile Navigation */}
       <MobileBottomNav
         locale={locale}
+        deviceAccountId={deviceAccountId}
         user={sidebarUser}
         unreadDMs={unreadDMs}
         unreadNotifications={unreadNotifications}

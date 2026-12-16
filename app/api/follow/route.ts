@@ -2,29 +2,75 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 import { createNotification } from "@/lib/notifications/service";
 
 const MAX_ATTEMPTS = 3;
+
+async function resolveViewer(accountId: unknown) {
+  if (typeof accountId !== "string" || !accountId.trim()) {
+    return {
+      error: NextResponse.json(
+        { error: "accountId is required" },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const auth = await readAccountSession(accountId);
+
+  switch (auth.status) {
+    case "AUTHENTICATED":
+      return { userId: auth.session.userId };
+
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      return {
+        error: NextResponse.json(
+          { error: "Unauthorized" },
+          { status: 401 }
+        ),
+      };
+
+    case "ACCOUNT_MISMATCH":
+      return {
+        error: NextResponse.json(
+          { error: "ACCOUNT_MISMATCH" },
+          { status: 404 }
+        ),
+      };
+
+    default:
+      return {
+        error: NextResponse.json(
+          { error: auth.status },
+          { status: 503 }
+        ),
+      };
+  }
+}
 
 type FollowStatus = "PENDING" | "ACCEPTED";
 type FollowNotificationType = "FOLLOW" | "FOLLOW_REQUEST" | null;
 
 export async function POST(req: NextRequest) {
-  const currentUser = await getCurrentUser();
+ const body = await req.json().catch(() => null);
 
-  if (!currentUser) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+const viewer = await resolveViewer(body?.accountId);
 
-  const body = await req.json().catch(() => null);
+if ("error" in viewer) {
+  return viewer.error;
+}
+
+const currentUserId = viewer.userId;
+
   const targetUserId = body?.targetUserId;
 
   if (typeof targetUserId !== "string" || !targetUserId.trim()) {
     return NextResponse.json({ error: "targetUserId is required" }, { status: 400 });
   }
 
-  if (targetUserId === currentUser.id) {
+  if (targetUserId === currentUserId) {
     return NextResponse.json({ error: "Cannot follow yourself" }, { status: 400 });
   }
 
@@ -51,7 +97,7 @@ export async function POST(req: NextRequest) {
 
           const where = {
             followerId_followingId: {
-              followerId: currentUser.id,
+              followerId: currentUserId,
               followingId: targetUserId,
             },
           };
@@ -72,7 +118,7 @@ export async function POST(req: NextRequest) {
           const follow = await tx.follow.upsert({
             where,
             create: {
-              followerId: currentUser.id,
+              followerId: currentUserId,
               followingId: targetUserId,
               status: nextStatus,
             },
@@ -126,7 +172,7 @@ export async function POST(req: NextRequest) {
         await createNotification({
           type: followResult.notificationType,
           recipientId: targetUserId,
-          actorId: currentUser.id,
+          actorId: currentUserId,
         });
       } catch (notificationError) {
         console.error(
@@ -146,13 +192,16 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const currentUser = await getCurrentUser();
+ const body = await req.json().catch(() => null);
 
-  if (!currentUser) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+const viewer = await resolveViewer(body?.accountId);
 
-  const body = await req.json().catch(() => null);
+if ("error" in viewer) {
+  return viewer.error;
+}
+
+const currentUserId = viewer.userId;
+
   const targetUserId = body?.targetUserId;
 
   if (typeof targetUserId !== "string" || !targetUserId.trim()) {
@@ -161,7 +210,7 @@ export async function DELETE(req: NextRequest) {
 
   await prisma.follow.deleteMany({
     where: {
-      followerId: currentUser.id,
+      followerId: currentUserId,
       followingId: targetUserId,
     },
   });

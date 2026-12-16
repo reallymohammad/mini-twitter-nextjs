@@ -33,6 +33,7 @@ interface QuotedPostData {
 interface QuotedPostCardProps {
   quotedPost?: QuotedPostData | null;
   locale: string;
+  accountId?: string;
 }
 
 const badgeConfig: Record<Badge, { className: string; label: string } | null> = {
@@ -76,6 +77,8 @@ function isVideo(url: string) {
 export default function QuotedPostCard({
   quotedPost,
   locale,
+    accountId,
+
 }: QuotedPostCardProps) {
   const router = useRouter();
   const t = useTranslations("Post");
@@ -119,8 +122,11 @@ export default function QuotedPostCard({
     <div
       onClick={(event) => {
         event.stopPropagation();
-        router.push(`/${locale}/status/${quotedPost.id}`);
-      }}
+router.push(
+  accountId
+    ? `/${locale}/a/${accountId}/status/${quotedPost.id}`
+    : `/${locale}/status/${quotedPost.id}`
+);      }}
       className="group/quote mt-2.5 cursor-pointer overflow-hidden rounded-2xl border border-border/80 bg-background/50 transition hover:border-border hover:bg-accent/20"
     >
       <div className="p-3">

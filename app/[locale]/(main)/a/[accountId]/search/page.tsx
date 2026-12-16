@@ -1,8 +1,8 @@
-// app/[locale]/(main)/search/page.tsx
 import Link from "next/link";
 import Image from "next/image";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/session";
+import { notFound, redirect } from "next/navigation";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
+
 import {
   searchPostsTop,
   searchPostsLatest,
@@ -10,8 +10,9 @@ import {
   type SearchPostResult,
   type SearchUserResult,
 } from "@/lib/search/query";
-import { SearchTabs } from "@/components/search/SearchTabs"; // مسیر SearchTabs در صورتی که در همین پوشه است
-import PostCard from "@/components/post/PostCard"; // مسیر متداول کامپوننت PostCard
+
+import { SearchTabs } from "@/components/search/SearchTabs";
+import PostCard from "@/components/post/PostCard";
 import FollowButton from "@/components/user/FollowButton";
 import { PostWithRelations } from "@/lib/types/post";
 
@@ -21,22 +22,33 @@ function getTab(v: unknown): Tab {
   return v === "latest" || v === "people" || v === "top" ? v : "top";
 }
 
-function buildHref(locale: string, q: string, tab: Tab, extra?: Record<string, string>) {
+function buildHref(
+  locale: string,
+  accountId: string,
+  q: string,
+  tab: Tab,
+  extra?: Record<string, string>
+) {
   const sp = new URLSearchParams();
   sp.set("q", q);
   sp.set("tab", tab);
+
   if (extra) {
     for (const [k, val] of Object.entries(extra)) {
       sp.set(k, val);
     }
   }
-  return `/${locale}/search?${sp.toString()}`;
+
+  return `/${locale}/a/${accountId}/search?${sp.toString()}`;
 }
 
 /**
  * تبدیل دیتای بهینه‌شده جستجوی خام SQL به اینترفیس استاندارد PostWithRelations
  */
-function toPostWithRelations(post: SearchPostResult, currentUserId?: string): PostWithRelations {
+function toPostWithRelations(
+  post: SearchPostResult,
+  currentUserId?: string
+): PostWithRelations {
   return {
     id: post.id,
     content: post.content,
@@ -53,9 +65,8 @@ function toPostWithRelations(post: SearchPostResult, currentUserId?: string): Po
       fullName: post.author.fullName,
       avatarUrl: post.author.avatarUrl,
       badge: post.author.badge,
-      isPrivate: false, // پست‌هایی که بازگردانده شده‌اند یا عمومی‌اند یا ویوور فالوور آن‌هاست
+      isPrivate: false,
     },
-    // حفظ ساختار ریپلای برای پیش‌نمایش در صورت وجود
     replyTo: post.replyToUsername
       ? ({
           id: post.replyToId!,
@@ -64,7 +75,6 @@ function toPostWithRelations(post: SearchPostResult, currentUserId?: string): Po
           },
         } as any)
       : null,
-    // حفظ ساختار کوت
     quoteOf: post.quoteOf
       ? ({
           id: post.quoteOf.id,
@@ -87,9 +97,18 @@ function toPostWithRelations(post: SearchPostResult, currentUserId?: string): Po
       bookmarks: post.counts.bookmarks,
       quotes: 0,
     },
-    likes: post.viewer.isLiked && currentUserId ? [{ userId: currentUserId }] : [],
-    reposts: post.viewer.isReposted && currentUserId ? [{ userId: currentUserId }] : [],
-    bookmarks: post.viewer.isBookmarked && currentUserId ? [{ userId: currentUserId }] : [],
+    likes:
+      post.viewer.isLiked && currentUserId
+        ? [{ userId: currentUserId }]
+        : [],
+    reposts:
+      post.viewer.isReposted && currentUserId
+        ? [{ userId: currentUserId }]
+        : [],
+    bookmarks:
+      post.viewer.isBookmarked && currentUserId
+        ? [{ userId: currentUserId }]
+        : [],
     pinnedBy: [],
   } as unknown as PostWithRelations;
 }
@@ -98,21 +117,47 @@ export default async function SearchPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ locale: string }>;
-  searchParams: Promise<{ q?: string; tab?: string; page?: string }>;
+  params: Promise<{
+    locale: string;
+    accountId: string;
+  }>;
+  searchParams: Promise<{
+    q?: string;
+    tab?: string;
+    page?: string;
+  }>;
 }) {
-  const [{ locale }, sp] = await Promise.all([params, searchParams]);
+  const [{ locale, accountId }, sp] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+
+  const auth = await readAccountSession(accountId);
+
+  if (
+    auth.status === "UNAUTHENTICATED" ||
+    auth.status === "REAUTH_REQUIRED"
+  ) {
+    redirect(`/${locale}/login`);
+  }
+
+  if (auth.status === "ACCOUNT_MISMATCH") {
+    notFound();
+  }
+
+  if (auth.status !== "AUTHENTICATED") {
+    return null;
+  }
+
+  const viewerId = auth.session.userId;
 
   const q = (sp.q ?? "").trim();
   const tab = getTab(sp.tab);
   const page = Math.max(1, Number(sp.page ?? "1") || 1);
 
   if (!q) {
-    redirect(`/${locale}`);
+    redirect(`/${locale}/a/${accountId}`);
   }
-
-  const currentUser = await getCurrentUser();
-  const viewerId = currentUser?.id ?? null;
 
   let posts: SearchPostResult[] = [];
   let users: SearchUserResult[] = [];
@@ -123,19 +168,32 @@ export default async function SearchPage({
       searchPostsTop({ query: q, viewerId, limit: 20 }),
       searchUsers({ query: q, viewerId, limit: 5, offset: 0 }),
     ]);
+
     posts = postsRes.items;
     users = usersRes.items;
     usersHasMore = usersRes.hasMore;
   }
 
   if (tab === "latest") {
-    const res = await searchPostsLatest({ query: q, viewerId, limit: 20 });
+    const res = await searchPostsLatest({
+      query: q,
+      viewerId,
+      limit: 20,
+    });
+
     posts = res.items;
   }
 
   if (tab === "people") {
     const offset = (page - 1) * 20;
-    const res = await searchUsers({ query: q, viewerId, limit: 20, offset });
+
+    const res = await searchUsers({
+      query: q,
+      viewerId,
+      limit: 20,
+      offset,
+    });
+
     users = res.items;
     usersHasMore = res.hasMore;
   }
@@ -145,38 +203,57 @@ export default async function SearchPage({
       {/* Sticky Header */}
       <div className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur">
         <div className="px-4 py-3">
-          <div className="text-xs text-muted-foreground">Search results for</div>
-          <h1 className="text-lg font-bold text-foreground truncate">&ldquo;{q}&rdquo;</h1>
+          <div className="text-xs text-muted-foreground">
+            Search results for
+          </div>
+
+          <h1 className="truncate text-lg font-bold text-foreground">
+            &ldquo;{q}&rdquo;
+          </h1>
         </div>
 
-        {/* Tab Bar - هماهنگ با تب‌های مدرن توییتر */}
-        <SearchTabs locale={locale} query={q} />
+        {/* Tab Bar */}
+        <SearchTabs
+          locale={locale}
+          accountId={accountId}
+          query={q}
+        />
       </div>
 
       {/* Main Content Area */}
       <div>
         {tab === "top" && (
           <div>
-            {/* بلوک پیشنهادی افراد شبیه به سایدبار/بالای سرچ توییتر */}
+            {/* People suggestions */}
             {users.length > 0 && (
               <section className="border-b border-border">
                 <div className="px-4 py-3">
-                  <h2 className="text-base font-bold text-foreground">People</h2>
+                  <h2 className="text-base font-bold text-foreground">
+                    People
+                  </h2>
                 </div>
+
                 <div className="divide-y divide-border">
                   {users.map((u) => (
                     <UserRow
                       key={u.id}
                       locale={locale}
+                      accountId={accountId}
                       user={u}
-                      currentUserId={viewerId ?? undefined}
+                      currentUserId={viewerId}
                     />
                   ))}
                 </div>
+
                 {usersHasMore && (
                   <Link
-                    href={buildHref(locale, q, "people")}
-                    className="block px-4 py-3 text-sm font-medium text-primary hover:bg-accent/40 transition"
+                    href={buildHref(
+                      locale,
+                      accountId,
+                      q,
+                      "people"
+                    )}
+                    className="block px-4 py-3 text-sm font-medium text-primary transition hover:bg-accent/40"
                   >
                     View all people
                   </Link>
@@ -184,7 +261,7 @@ export default async function SearchPage({
               </section>
             )}
 
-            {/* لیست پست‌ها با PostCard */}
+            {/* Posts */}
             <section>
               {posts.length === 0 ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
@@ -195,9 +272,11 @@ export default async function SearchPage({
                   {posts.map((p) => (
                     <PostCard
                       key={p.id}
-                      post={toPostWithRelations(p, viewerId ?? undefined)}
-                      currentUserId={viewerId ?? undefined}
+                      post={toPostWithRelations(p, viewerId)}
+                      currentUserId={viewerId}
                       locale={locale}
+                      accountId={accountId}
+fallbackHref={`/${locale}/a/${accountId}`}
                     />
                   ))}
                 </div>
@@ -215,12 +294,14 @@ export default async function SearchPage({
             ) : (
               <div>
                 {posts.map((p) => (
-                  <PostCard
-                    key={p.id}
-                    post={toPostWithRelations(p, viewerId ?? undefined)}
-                    currentUserId={viewerId ?? undefined}
-                    locale={locale}
-                  />
+                 <PostCard
+  key={p.id}
+  post={toPostWithRelations(p, viewerId)}
+  currentUserId={viewerId}
+  locale={locale}
+  accountId={accountId}
+  fallbackHref={`/${locale}/a/${accountId}`}
+/>
                 ))}
               </div>
             )}
@@ -239,35 +320,54 @@ export default async function SearchPage({
                   <UserRow
                     key={u.id}
                     locale={locale}
+                    accountId={accountId}
                     user={u}
-                    currentUserId={viewerId ?? undefined}
+                    currentUserId={viewerId}
                   />
                 ))}
               </div>
             )}
 
-            {/* صفحه‌بندی افراد */}
-            <div className="flex items-center justify-between p-4 border-t border-border">
+            {/* Pagination */}
+            <div className="flex items-center justify-between border-t border-border p-4">
               <Link
                 aria-disabled={page <= 1}
                 className={[
-                  "text-sm font-medium px-4 py-2 rounded-full border border-border transition",
-                  page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-accent",
+                  "rounded-full border border-border px-4 py-2 text-sm font-medium transition",
+                  page <= 1
+                    ? "pointer-events-none opacity-40"
+                    : "hover:bg-accent",
                 ].join(" ")}
-                href={buildHref(locale, q, "people", { page: String(page - 1) })}
+                href={buildHref(
+                  locale,
+                  accountId,
+                  q,
+                  "people",
+                  { page: String(page - 1) }
+                )}
               >
                 Previous
               </Link>
 
-              <span className="text-xs text-muted-foreground">Page {page}</span>
+              <span className="text-xs text-muted-foreground">
+                Page {page}
+              </span>
 
               <Link
                 aria-disabled={!usersHasMore}
                 className={[
-                  "text-sm font-medium px-4 py-2 rounded-full border border-border transition",
-                  !usersHasMore ? "pointer-events-none opacity-40" : "hover:bg-accent",
+                  "rounded-full border border-border px-4 py-2 text-sm font-medium transition",
+                  !usersHasMore
+                    ? "pointer-events-none opacity-40"
+                    : "hover:bg-accent",
                 ].join(" ")}
-                href={buildHref(locale, q, "people", { page: String(page + 1) })}
+                href={buildHref(
+                  locale,
+                  accountId,
+                  q,
+                  "people",
+                  { page: String(page + 1) }
+                )}
               >
                 Next
               </Link>
@@ -284,17 +384,22 @@ export default async function SearchPage({
  */
 function UserRow({
   locale,
+  accountId,
   user,
   currentUserId,
 }: {
   locale: string;
+  accountId: string;
   user: SearchUserResult;
   currentUserId?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-accent/40 transition">
-      <Link href={`/${locale}/${user.username}`} className="flex gap-3 min-w-0 flex-1">
-        <div className="size-10 shrink-0 rounded-full bg-muted overflow-hidden">
+    <div className="flex items-start justify-between gap-3 px-4 py-3 transition hover:bg-accent/40">
+      <Link
+        href={`/${locale}/a/${accountId}/profile/${user.username}`}
+        className="flex min-w-0 flex-1 gap-3"
+      >
+        <div className="size-10 shrink-0 overflow-hidden rounded-full bg-muted">
           {user.avatarUrl ? (
             <Image
               src={user.avatarUrl}
@@ -315,28 +420,34 @@ function UserRow({
             <span className="truncate text-sm font-bold text-foreground hover:underline">
               {user.fullName ?? user.username}
             </span>
-            <span className="truncate text-xs text-muted-foreground">@{user.username}</span>
+
+            <span className="truncate text-xs text-muted-foreground">
+              @{user.username}
+            </span>
           </div>
 
           {user.bio && (
-            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground break-words">
+            <p className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground">
               {user.bio}
             </p>
           )}
 
-          <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+          <div className="mt-1 text-xs tabular-nums text-muted-foreground">
             {user.followersCount.toLocaleString()} followers
           </div>
         </div>
       </Link>
 
-      {/* اگر کامپوننت FollowButton در پروژه فعال است */}
+      {/* Follow Button */}
       {currentUserId && currentUserId !== user.id && (
         <div className="shrink-0 pt-0.5">
           <FollowButton
-            targetUserId={user.id}
-            initialIsFollowing={user.isFollowedByViewer}
-          />
+          accountId={accountId}
+
+  targetUserId={user.id}
+  currentUserId={currentUserId}
+  initialIsFollowing={user.isFollowedByViewer}
+/>
         </div>
       )}
     </div>
