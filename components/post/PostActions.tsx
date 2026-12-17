@@ -39,10 +39,12 @@ export default function PostActions({
   onPostChanged,
 }: PostActionsProps) {
   const router = useRouter();
-const params = useParams<{
-  locale?: string;
-  accountId?: string;
-}>();
+
+  const params = useParams<{
+    locale?: string;
+    accountId?: string;
+  }>();
+
   const { openAuthPrompt } = useAuthPrompt();
 
   const { showPostUnavailable, postUnavailableNotice } =
@@ -52,8 +54,8 @@ const params = useParams<{
     params?.locale && ["fa", "ar", "en"].includes(params.locale)
       ? `/${params.locale}`
       : "";
-  
-    const openPostList = (type: "likes" | "reposts" | "quotes") => {
+
+  const openPostList = (type: "likes" | "reposts" | "quotes") => {
     if (!currentUserId) {
       openAuthPrompt();
       return;
@@ -64,7 +66,8 @@ const params = useParams<{
       : `${locale}/status/${post.id}`;
 
     router.push(`${basePath}/${type}`);
-  };    
+  };
+
   // Missing privacy information is treated as unavailable for reposting.
   const canRepostOrQuote = post.author.isPrivate === false;
 
@@ -98,15 +101,19 @@ const params = useParams<{
   const [likes, setLikes] = useState(serverLikes);
   const [reposts, setReposts] = useState(serverReposts);
   const [quotes, setQuotes] = useState(serverQuotes);
+
   const [isLiked, setIsLiked] = useState(serverIsLiked);
   const [isReposted, setIsReposted] = useState(serverIsReposted);
   const [isBookmarked, setIsBookmarked] = useState(serverIsBookmarked);
+
   const [isLiking, setIsLiking] = useState(false);
   const [isReposting, setIsReposting] = useState(false);
   const [isBookmarking, setIsBookmarking] = useState(false);
+
   const [showRepostMenu, setShowRepostMenu] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [showReplyModal, setShowReplyModal] = useState(false);
+
   const [repostError, setRepostError] = useState<string | null>(null);
 
   const likingRef = useRef(false);
@@ -219,10 +226,13 @@ const params = useParams<{
   };
 
   const handleRepost = async () => {
-    if (!currentUserId || !canRepostOrQuote || repostingRef.current) return;
+    if (!currentUserId || !canRepostOrQuote || repostingRef.current) {
+      return;
+    }
 
     setRepostError(null);
     setShowRepostMenu(false);
+
     repostingRef.current = true;
     setIsReposting(true);
 
@@ -362,6 +372,7 @@ const params = useParams<{
         <button
           type="button"
           onClick={(event) => {
+            event.preventDefault();
             event.stopPropagation();
 
             if (!currentUserId) {
@@ -372,7 +383,11 @@ const params = useParams<{
             if (window.location.pathname.includes("/status/")) {
               setShowReplyModal(true);
             } else {
-              router.push(`${locale}/status/${post.id}`);
+              const replyPath = params.accountId
+                ? `${locale}/a/${params.accountId}/status/${post.id}`
+                : `${locale}/status/${post.id}`;
+
+              router.push(replyPath);
             }
           }}
           className="group flex items-center gap-1.5 transition-colors hover:text-blue-500"
@@ -389,74 +404,74 @@ const params = useParams<{
 
         {/* Repost & Quote */}
         <div className="relative" ref={menuRef} title={repostLabel}>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
 
-              if (!canRepostOrQuote) return;
+                if (!canRepostOrQuote) return;
 
-             
-
-              setShowRepostMenu((value) => !value);
-            }}
-            disabled={repostDisabled}
-            aria-label={repostLabel}
-            aria-expanded={showRepostMenu && canRepostOrQuote}
-            aria-haspopup="menu"
-            className={cn(
-              "group flex items-center gap-1.5 transition-colors",
-              repostDisabled
-                ? "cursor-not-allowed opacity-50"
-                : isReposted
-                  ? "text-green-500"
-                  : "hover:text-green-500",
-            )}
-          >
-            <div
+                setShowRepostMenu((value) => !value);
+              }}
+              disabled={repostDisabled}
+              aria-label={repostLabel}
+              aria-expanded={showRepostMenu && canRepostOrQuote}
+              aria-haspopup="menu"
               className={cn(
-                "rounded-full p-2 transition-colors",
-                !repostDisabled &&
-                  (isReposted
-                    ? "bg-green-500/10"
-                    : "group-hover:bg-green-500/10"),
+                "group flex items-center gap-1.5 transition-colors",
+                repostDisabled
+                  ? "cursor-not-allowed opacity-50"
+                  : isReposted
+                    ? "text-green-500"
+                    : "hover:text-green-500",
               )}
             >
-              <Repeat2 className="size-4" />
-            </div>
+              <div
+                className={cn(
+                  "rounded-full p-2 transition-colors",
+                  !repostDisabled &&
+                    (isReposted
+                      ? "bg-green-500/10"
+                      : "group-hover:bg-green-500/10"),
+                )}
+              >
+                <Repeat2 className="size-4" />
+              </div>
+            </button>
 
-            
-          </button>
-{reposts > 0 && (
-  <button
-    type="button"
-    onClick={(event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openPostList("reposts");
-    }}
-    className="text-xs tabular-nums transition-colors hover:text-green-500"
-    aria-label={`View ${reposts} reposts`}
-  >
-    {reposts}
-  </button>
-)}
+            {reposts > 0 && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openPostList("reposts");
+                }}
+                className="text-xs tabular-nums transition-colors hover:text-green-500"
+                aria-label={`View ${reposts} reposts`}
+              >
+                {reposts}
+              </button>
+            )}
 
-{quotes > 0 && (
-  <button
-    type="button"
-    onClick={(event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openPostList("quotes");
-    }}
-    className="text-xs tabular-nums transition-colors hover:text-green-500"
-    aria-label={`View ${quotes} quotes`}
-  >
-    {quotes}
-  </button>
-)}
+            {quotes > 0 && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openPostList("quotes");
+                }}
+                className="text-xs tabular-nums transition-colors hover:text-green-500"
+                aria-label={`View ${quotes} quotes`}
+              >
+                {quotes}
+              </button>
+            )}
+          </div>
+
           {showRepostMenu && canRepostOrQuote && (
             <div className="absolute bottom-full left-0 z-50 mb-1 min-w-[170px] overflow-hidden rounded-xl border border-border bg-popover shadow-xl animate-in fade-in zoom-in-95 duration-100">
               <button
@@ -479,7 +494,11 @@ const params = useParams<{
                   <span>{isReposted ? "Undo Repost" : "Repost"}</span>
                 </div>
 
-               
+                {reposts > 0 && (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {reposts}
+                  </span>
+                )}
               </button>
 
               <button
@@ -502,50 +521,56 @@ const params = useParams<{
                   <span>Quote</span>
                 </div>
 
-                
+                {quotes > 0 && (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {quotes}
+                  </span>
+                )}
               </button>
             </div>
           )}
         </div>
 
         {/* Like */}
-        <button
-          type="button"
-          onClick={handleLike}
-          disabled={isLiking}
-          title={!currentUserId ? "Sign in to like" : undefined}
-          aria-label={isLiked ? "Unlike" : "Like"}
-          aria-pressed={isLiked}
-          className={cn(
-            "group flex items-center gap-1.5 transition-colors",
-            isLiked ? "text-rose-500" : "hover:text-rose-500",
-          )}
-        >
-          <div
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleLike}
+            disabled={isLiking}
+            title={!currentUserId ? "Sign in to like" : undefined}
+            aria-label={isLiked ? "Unlike" : "Like"}
+            aria-pressed={isLiked}
             className={cn(
-              "rounded-full p-2 transition-colors",
-              isLiked ? "bg-rose-500/10" : "group-hover:bg-rose-500/10",
+              "group flex items-center gap-1.5 transition-colors",
+              isLiked ? "text-rose-500" : "hover:text-rose-500",
             )}
           >
-            <Heart className={cn("size-4", isLiked && "fill-current")} />
-          </div>
+            <div
+              className={cn(
+                "rounded-full p-2 transition-colors",
+                isLiked ? "bg-rose-500/10" : "group-hover:bg-rose-500/10",
+              )}
+            >
+              <Heart className={cn("size-4", isLiked && "fill-current")} />
+            </div>
+          </button>
 
-          
-        </button>
-{likes > 0 && (
-  <button
-    type="button"
-    onClick={(event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openPostList("likes");
-    }}
-    className="text-xs tabular-nums transition-colors hover:text-rose-500"
-    aria-label={`View ${likes} likes`}
-  >
-    {likes}
-  </button>
-)}
+          {likes > 0 && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openPostList("likes");
+              }}
+              className="text-xs tabular-nums transition-colors hover:text-rose-500"
+              aria-label={`View ${likes} likes`}
+            >
+              {likes}
+            </button>
+          )}
+        </div>
+
         {/* Bookmark */}
         <button
           type="button"
