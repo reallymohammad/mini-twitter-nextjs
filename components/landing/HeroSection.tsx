@@ -63,7 +63,7 @@ export default function HeroSection() {
             <div className="mb-6 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="h-9 w-9 rounded-xl bg-violet-600" />
-                <span className="font-extrabold">Pulse</span>
+                <span className="font-extrabold">Y</span>
               </div>
               <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-600 dark:bg-green-500/10 dark:text-green-400">
                 {t("badge")}
@@ -118,7 +118,7 @@ export default function HeroSection() {
                   <MessageCircle size={19} />
                 </div>
                 <div>
-                  <p className="text-sm font-bold">Pulse Messages</p>
+                  <p className="text-sm font-bold">Y Messages</p>
                   <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                     Real-time conversations
                   </p>

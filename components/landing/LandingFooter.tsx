@@ -17,7 +17,7 @@ export default function LandingFooter() {
           <div className="flex items-center gap-3">
             <Logo size={32} />
             <div>
-              <p className="text-lg font-extrabold">Pulse</p>
+              <p className="text-lg font-extrabold">Y</p>
               <p className="mt-1 text-xs text-neutral-400">
                 {t("footerDescription")}
               </p>
@@ -35,7 +35,7 @@ export default function LandingFooter() {
         </div>
 
         <div className="mt-10 border-t border-neutral-100 pt-6 text-center text-xs text-neutral-400 dark:border-neutral-800">
-          © {new Date().getFullYear()} Pulse. {t("footerRights")}
+          © {new Date().getFullYear()} Y. {t("footerRights")}
         </div>
       </div>
     </footer>

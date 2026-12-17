@@ -15,7 +15,7 @@ export default function LandingHeader() {
         <Link href="/" className="flex items-center gap-2.5">
           <Logo size={32} />
           <span className="text-xl font-extrabold tracking-tight">
-            Pulse<span className="text-violet-600">.</span>
+            Y<span className="text-violet-600">.</span>
           </span>
         </Link>
 
