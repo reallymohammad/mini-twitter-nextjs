@@ -8,7 +8,12 @@ import {
   getVisiblePostWhere,
   sanitizePostRelations,
 } from "@/lib/prisma/postInclude";
-import { getCurrentUser } from "@/lib/session";
+import {
+  getCurrentUser,
+  getCurrentUserById,
+} from "@/lib/session";
+
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 import { createNotification } from "@/lib/notifications/service";
 
 export const runtime = "nodejs";
@@ -23,6 +28,7 @@ const createPostSchema = z.object({
   quoteOfId: z.string().min(1).nullish(),
   quotedPostId: z.string().min(1).nullish(),
   expectedUserId: z.string().optional(),
+  accountId: z.string().min(1).optional(),
 });
 
 function isAllowedCloudinaryImageUrl(
@@ -124,16 +130,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const currentUser = await getCurrentUser();
-
-    if (!currentUser) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    const body = await req.json().catch(() => null);
+   const body = await req.json().catch(() => null);
     const parsedBody = createPostSchema.safeParse(body);
 
     if (!parsedBody.success) {
@@ -145,7 +142,68 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+const { accountId } = parsedBody.data;
 
+let currentUser;
+
+if (accountId) {
+  const auth = await readAccountSession(accountId);
+
+  switch (auth.status) {
+    case "AUTHENTICATED": {
+      currentUser = await getCurrentUserById(
+        auth.session.userId
+      );
+
+      if (!currentUser) {
+        return NextResponse.json(
+          { error: "User not found" },
+          { status: 401 }
+        );
+      }
+
+      break;
+    }
+
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+
+    case "ACCOUNT_MISMATCH":
+      return NextResponse.json(
+        { error: "Account mismatch" },
+        { status: 404 }
+      );
+
+    case "ROTATION_IN_PROGRESS":
+    case "INSTALLATION_CONFLICT":
+      return NextResponse.json(
+        {
+          error: "Session temporarily unavailable",
+          code: auth.status,
+        },
+        { status: 409 }
+      );
+
+    case "TEMPORARY_ERROR":
+      return NextResponse.json(
+        { error: "Session temporarily unavailable" },
+        { status: 503 }
+      );
+  }
+} else {
+  currentUser = await getCurrentUser();
+
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+}
     const {
       content,
       mediaUrls,
