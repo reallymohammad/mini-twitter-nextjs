@@ -41,7 +41,7 @@ export default function FeaturesSection() {
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="mx-auto mb-16 max-w-2xl text-center">
           <span className="text-sm font-bold text-violet-600 dark:text-violet-400">
-            WHY PULSE
+            WHY Y
           </span>
           <h2 className="mt-4 text-3xl font-black tracking-tight sm:text-4xl">
             {t("featuresTitle")}
