@@ -8,6 +8,7 @@ import LogoutConfirmDialog from "../LogoutConfirmDialog";
 import { useDismiss } from "./hooks/useDismiss";
 import { useDropdownPosition } from "./hooks/useDropdownPosition";
 import { useUserMenuController } from "./hooks/useUserMenuController";
+import AccountRow from "./parts/AccountRow";
 import MenuFooter from "./parts/MenuFooter";
 import SessionsStatus from "./parts/SessionsStatus";
 import UserIdentity from "./parts/UserIdentity";
@@ -81,14 +82,13 @@ export default function UserMenuDesktop({
             ref={menuRef}
             role="menu"
             style={{
-              position: "fixed",
-              bottom: coords.bottom,
-              insetInlineStart: coords.inlineStart,
-              width: coords.width,
-              transformOrigin: coords.isRtl ? "bottom right" : "bottom left",
-              overflowY: "auto",
-              zIndex: 9999,
-            }}
+  position: "fixed",
+  bottom: coords.bottom,
+  insetInlineStart: coords.inlineStart,
+  width: coords.width,
+  overflowY: "auto",
+  zIndex: 9999,
+}}
             className="isolate origin-bottom-left overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl"
           >
             <div className="flex items-center gap-3 bg-background px-4 py-4">
@@ -103,6 +103,24 @@ export default function UserMenuDesktop({
             <hr className="border-border" />
 
             <SessionsStatus loading={accounts.loading} error={accounts.error} />
+
+            {!accounts.loading &&
+              !accounts.error &&
+              accounts.otherUsers.length > 0 && (
+                <>
+                  {accounts.otherUsers.map((session) => (
+                    <AccountRow
+                      key={session.id}
+                      session={session}
+                      disabled={isBusy}
+                      switching={accounts.switchingSessionId === session.id}
+                      onSwitch={(id) => void accounts.switchAccount(id, close)}
+                    />
+                  ))}
+
+                  <hr className="border-border" />
+                </>
+              )}
 
             {!accounts.loading && (
               <MenuFooter
