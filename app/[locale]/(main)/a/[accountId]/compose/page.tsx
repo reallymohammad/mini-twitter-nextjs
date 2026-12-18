@@ -26,7 +26,7 @@ export default function ComposePage() {
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
+const [isNavigating, setIsNavigating] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const remaining = MAX_LENGTH - content.length;
@@ -142,24 +142,27 @@ export default function ComposePage() {
         );
       }
 
-      toast.success(t("success"));
+         toast.success(t("success"));
 
       setContent("");
       handleRemoveMedia();
-
+setIsNavigating(true);
       router.push(
         `/${locale}/a/${accountId}/status/${data.id}`,
       );
 
-      router.refresh();
+      return;
     } catch (error: unknown) {
       toast.error(
         error instanceof Error
           ? error.message
           : t("error.unexpected"),
       );
-    } finally {
-      setIsSubmitting(false);
+        } finally {
+      // Keep the submit state active after successful navigation.
+      if (!isNavigating) {
+        setIsSubmitting(false);
+      }
     }
   };
 
