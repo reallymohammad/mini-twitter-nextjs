@@ -93,8 +93,7 @@ export function NotificationsFeed({
 
       const run = async () => {
         try {
-          await markAllNotificationsAsRead(currentFilter);
-
+await markAllNotificationsAsRead(accountId, currentFilter);
           if (!isMountedRef.current) return;
 
           setNotifications((current) =>
@@ -133,7 +132,7 @@ export function NotificationsFeed({
         }
       }
     };
-  }, [unreadIdsKey, currentFilter, router]);
+}, [unreadIdsKey, currentFilter, router, accountId]);
 
   const handleTabChange = (filter: NotificationFilter) => {
     if (filter === currentFilter) return;
@@ -162,11 +161,11 @@ export function NotificationsFeed({
     setIsLoadingMore(true);
 
     try {
-      const result = await getNotifications({
-        cursor: nextCursor,
-        limit: 20,
-        filter: currentFilter,
-      });
+   const result = await getNotifications(accountId, {
+  cursor: nextCursor,
+  limit: 20,
+  filter: currentFilter,
+});
 
       if (!isMountedRef.current) return;
 

@@ -4,11 +4,41 @@ import { FollowStatus, NotificationType, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-
+import { getCurrentUserById } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 export type NotificationFilter = "ALL" | "VERIFIED" | "MENTIONS";
 
 const MAX_NOTIFICATION_LIMIT = 100;
+
+async function requireNotificationUser(accountId: string) {
+  const auth = await readAccountSession(accountId);
+
+  switch (auth.status) {
+    case "AUTHENTICATED": {
+      const user = await getCurrentUserById(auth.session.userId);
+
+      if (!user || user.deletedAt) {
+        throw new Error("Unauthorized");
+      }
+
+      return user;
+    }
+
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      throw new Error("Unauthorized");
+
+    case "ACCOUNT_MISMATCH":
+      throw new Error("Account mismatch");
+
+    case "ROTATION_IN_PROGRESS":
+    case "INSTALLATION_CONFLICT":
+      throw new Error("Session temporarily unavailable");
+
+    case "TEMPORARY_ERROR":
+      throw new Error("Temporary session error");
+  }
+}
 
 const notificationInclude = {
   actor: {
@@ -134,16 +164,19 @@ async function filterValidNotifications(
   return validNotifications;
 }
 
-export async function getNotifications({
-  cursor,
-  limit = 20,
-  filter = "ALL",
-}: {
-  cursor?: string;
-  limit?: number;
-  filter?: NotificationFilter;
-}) {
-  const user = await getCurrentUser();
+export async function getNotifications(
+  accountId: string,
+  {
+    cursor,
+    limit = 20,
+    filter = "ALL",
+  }: {
+    cursor?: string;
+    limit?: number;
+    filter?: NotificationFilter;
+  },
+) {
+  const user = await requireNotificationUser(accountId);
   if (!user) throw new Error("Unauthorized");
 
   const safeLimit = getSafeLimit(limit);
@@ -191,9 +224,10 @@ export async function getNotifications({
   };
 }
 
-export async function getUnreadNotificationsCount() {
-  const user = await getCurrentUser();
-  if (!user) return 0;
+export async function getUnreadNotificationsCount(
+  accountId: string,
+) {
+  const user = await requireNotificationUser(accountId);
 
   return prisma.notification.count({
     where: buildNotificationWhere(user.id, "ALL", true),
@@ -201,9 +235,10 @@ export async function getUnreadNotificationsCount() {
 }
 
 export async function markAllNotificationsAsRead(
+  accountId: string,
   filter: NotificationFilter = "ALL",
 ) {
-  const user = await getCurrentUser();
+  const user = await requireNotificationUser(accountId);
   if (!user) throw new Error("Unauthorized");
 
   const where = buildNotificationWhere(user.id, filter, true);
@@ -244,8 +279,11 @@ export async function markAllNotificationsAsRead(
   return { success: true };
 }
 
-export async function markNotificationAsRead(notificationId: string) {
-  const user = await getCurrentUser();
+export async function markNotificationAsRead(
+  accountId: string,
+  notificationId: string,
+) {
+  const user = await requireNotificationUser(accountId);
   if (!user) throw new Error("Unauthorized");
 
   await prisma.notification.updateMany({
@@ -257,8 +295,8 @@ export async function markNotificationAsRead(notificationId: string) {
     data: { isRead: true },
   });
 
-  revalidatePath("/[locale]/notifications", "page");
-  revalidatePath("/[locale]", "layout");
+ revalidatePath("/[locale]/a/[accountId]/notifications", "page");
+revalidatePath("/[locale]", "layout");
 
   return { success: true };
 }

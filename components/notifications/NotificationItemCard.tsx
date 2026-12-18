@@ -165,7 +165,9 @@ export function NotificationItemCard({
     setIsMarkingRead(true);
 
     try {
-      await Promise.all(unreadIds.map((id) => markNotificationAsRead(id)));
+await Promise.all(
+  unreadIds.map((id) => markNotificationAsRead(accountId, id)),
+);
       onRead(unreadIds);
       router.push(href);
       router.refresh();

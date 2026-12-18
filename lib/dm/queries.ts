@@ -3,6 +3,8 @@ import "server-only";
 import { NotificationFilterLevel, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { getCurrentUserById } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 
 async function getCurrentUserId() {
   const user = await getCurrentUser();
@@ -120,12 +122,22 @@ async function getSenderFilterCondition(
 /**
  * شمارش پیام‌های خوانده‌نشده با اعمال فیلتر تنظیمات نوتیفیکیشن و Mute.
  */
-export async function getUnreadMessagesCount(): Promise<number> {
-  const userId = await getCurrentUserId();
+export async function getUnreadMessagesCount(
+  accountId: string,
+): Promise<number> {
+  const auth = await readAccountSession(accountId);
 
-  if (!userId) {
+  if (auth.status !== "AUTHENTICATED") {
     return 0;
   }
+
+  const user = await getCurrentUserById(auth.session.userId);
+
+  if (!user || user.deletedAt) {
+    return 0;
+  }
+
+  const userId = user.id;
 
   const memberships = await prisma.userConversation.findMany({
     where: {

@@ -30,11 +30,11 @@ export default async function MainLayout({
 
   // شمارنده‌ها فقط برای حساب احراز هویت‌شده واکشی می‌شوند.
   const [unreadDMs, unreadNotifications] = accountContext
-    ? await Promise.all([
-        getUnreadMessagesCount(),
-        getUnreadNotificationsCount(),
-      ])
-    : [0, 0];
+  ? await Promise.all([
+      getUnreadMessagesCount(accountContext.deviceAccountId),
+      getUnreadNotificationsCount(accountContext.deviceAccountId),
+    ])
+  : [0, 0];
 
   const deviceAccountId =
     accountContext?.deviceAccountId ?? null;

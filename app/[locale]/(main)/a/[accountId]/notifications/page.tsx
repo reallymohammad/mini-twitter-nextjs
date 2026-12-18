@@ -2,12 +2,13 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight, Settings } from "lucide-react";
-
+import { notFound } from "next/navigation";
 import { NotificationsFeed } from "@/components/notifications/NotificationsFeed";
 import type { NotificationFilter } from "@/components/notifications/types";
 import { getNotifications } from "@/lib/notifications/actions";
 import { prisma } from "@/lib/prisma";
-import { getCurrentAccountContext } from "@/lib/session";
+import { getCurrentUserById } from "@/lib/session";
+import { readAccountSession } from "@/lib/session/guards/accountGuard";
 interface PageProps {
   params: Promise<{ locale: string; accountId: string }>;
   searchParams: Promise<{ filter?: string }>;
@@ -34,19 +35,44 @@ export default async function NotificationsPage({
   const { locale, accountId } = await params;
   const { filter } = await searchParams;
 
-  const accountContext = await getCurrentAccountContext();
+   const auth = await readAccountSession(accountId);
 
-  if (!accountContext) {
-    redirect(`/${locale}/login`);
+  switch (auth.status) {
+    case "UNAUTHENTICATED":
+    case "REAUTH_REQUIRED":
+      redirect(`/${locale}/login`);
+
+    case "ACCOUNT_MISMATCH":
+      notFound();
+
+    case "INSTALLATION_CONFLICT":
+      return (
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <p className="text-center text-sm text-muted-foreground">
+            An installation conflict was detected. Please try again later.
+          </p>
+        </div>
+      );
+
+    case "ROTATION_IN_PROGRESS":
+    case "TEMPORARY_ERROR":
+      return (
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <p className="text-center text-sm text-muted-foreground">
+            Your session is temporarily unavailable. Please try again shortly.
+          </p>
+        </div>
+      );
+
+    case "AUTHENTICATED":
+      break;
   }
 
-  if (accountContext.deviceAccountId !== accountId) {
-    redirect(
-      `/${locale}/a/${accountContext.deviceAccountId}/notifications`
-    );
-  }
+  const currentUser = await getCurrentUserById(auth.session.userId);
 
-  const currentUser = accountContext.user;
+  if (!currentUser) {
+    notFound();
+  }
 
   const currentFilter = getNotificationFilter(filter);
 
@@ -57,7 +83,7 @@ export default async function NotificationsPage({
         status: "PENDING",
       },
     }),
-    getNotifications({
+getNotifications(accountId, {
       limit: 20,
       filter: currentFilter,
     }),
