@@ -64,19 +64,30 @@
     "block": "Block @{username}",
     "unblock": "Unblock @{username}"
   },
-  "userMenu": {
-    "menuTitle": "Menu",
-    "profile": "Profile",
-    "following": "Following",
-    "followers": "Followers",
-    "bookmarks": "Bookmarks",
-    "settings": "Settings",
-    "openProfileMenu": "Open profile menu",
-    "closeMenu": "Close menu",
-    "closeNavigationMenu": "Close navigation menu",
-    "toggleAccounts": "Toggle connected accounts",
-    "accountSlotMissing": "The account slot could not be found."
-  },
+ 
+"userMenu": {
+  "loadError": "Failed to load accounts.",
+  "switchError": "Failed to switch account.",
+  "addAccount": "Add an existing account",
+  "logoutUser": "Log out @{username}",
+  "logoutError": "Failed to sign out. Please try again.",
+  "logoutSessionMissing": "Your active session could not be found. Please refresh the page.",
+
+  "menuTitle": "Menu",
+  "profile": "Profile",
+  "following": "Following",
+  "followers": "Followers",
+  "bookmarks": "Bookmarks",
+  "settings": "Settings",
+
+  "openProfileMenu": "Open profile menu",
+  "closeMenu": "Close menu",
+  "closeNavigationMenu": "Close navigation menu",
+  "toggleAccounts": "Toggle connected accounts",
+
+  "accountSlotMissing": "The account slot could not be found."
+}
+,
   "logoutDialog": {
     "title": "Log out?",
     "description": "Are you sure you want to log out of @{username}?",
